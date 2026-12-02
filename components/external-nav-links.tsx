@@ -16,14 +16,12 @@ export function ExternalNavLinks({ lat, lng, className = '' }: Props) {
     {
       href: `https://www.google.com/maps/dir/?api=1&destination=${dest}&travelmode=walking`,
       label: t.responder.openGoogleMaps,
-      icon: '/icons/google-maps.svg',
-      size: 'h-6 w-6',
+      icon: '/icons/google-maps.png',
     },
     {
       href: `https://maps.apple.com/?daddr=${dest}&dirflg=w`,
       label: t.responder.openAppleMaps,
-      icon: '/icons/apple-maps.svg',
-      size: 'h-5 w-5',
+      icon: '/icons/apple-maps.png',
     },
   ]
 
@@ -37,9 +35,16 @@ export function ExternalNavLinks({ lat, lng, className = '' }: Props) {
           rel="noopener noreferrer"
           aria-label={link.label}
           title={link.label}
-          className="flex h-11 w-11 items-center justify-center rounded-full border border-border bg-card/95 shadow-lg backdrop-blur transition-transform active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="block h-11 w-11 overflow-hidden rounded-[11px] shadow-lg ring-1 ring-black/20 transition-transform active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <img src={link.icon} alt="" aria-hidden="true" className={link.size} />
+          <img
+            src={link.icon}
+            alt=""
+            aria-hidden="true"
+            width={44}
+            height={44}
+            className="h-full w-full scale-[1.04] object-cover"
+          />
         </a>
       ))}
     </div>

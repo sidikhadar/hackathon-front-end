@@ -1,23 +1,23 @@
 /* ============================================================================
-   app/history/page.tsx — HISTORIQUE DES ALERTES
+   app/history/page.tsx — HISTORIQUE DES ALERTES (donnees reelles)
    ----------------------------------------------------------------------------
-   Accessible depuis le menu lateral. Liste les alertes passees et en cours de
-   l'utilisateur : type d'urgence (icone + libelle), statut (Resolue/En cours),
-   date formatee selon la langue, role (victime / aidant) et lieu.
-   Bilingue FR/AR avec support RTL. Design coherent avec le reste de l'app.
+   Alertes envoyees par l'utilisateur ET alertes ou il est venu aider.
+   Une alerte en cours renvoie vers le suivi en direct.
    ============================================================================ */
 
 'use client'
 
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
+import useSWR from 'swr'
 import { History as HistoryIcon, CheckCircle2, Loader2 } from 'lucide-react'
 import { AppShell } from '@/components/app-shell'
 import { AuthTopBar } from '@/components/auth-topbar'
 import { useLanguage } from '@/lib/i18n'
-import { EMERGENCY_TYPES } from '@/lib/emergencies'
-import { HISTORY, type HistoryEntry } from '@/lib/history'
+import { fetcher } from '@/lib/api-client'
+import { emergencyLabel, getEmergency } from '@/lib/format'
+import type { HistoryItem } from '@/lib/api-types'
 
-/* Formate une date ISO selon la langue active (fr-FR / ar-MA) */
 function formatDate(iso: string, lang: string) {
   const locale = lang === 'ar' ? 'ar-MA' : 'fr-FR'
   return new Date(iso).toLocaleDateString(locale, {
@@ -29,15 +29,17 @@ function formatDate(iso: string, lang: string) {
   })
 }
 
-function HistoryRow({ entry }: { entry: HistoryEntry }) {
+function HistoryRow({ entry }: { entry: HistoryItem }) {
   const { t, lang } = useLanguage()
-  const type = EMERGENCY_TYPES.find((e) => e.id === entry.typeId) ?? EMERGENCY_TYPES[5]
-  const label = lang === 'ar' ? type.labelAr : type.label
+  const type = getEmergency(entry.type)
   const resolved = entry.status === 'resolved'
+  const href =
+    entry.role === 'victim'
+      ? `/alert/live?id=${entry.id}`
+      : `/alerts/${entry.id}`
 
-  return (
-    <li className="card-premium flex items-center gap-4 rounded-2xl p-4">
-      {/* Icone du type d'urgence, teintee */}
+  const body = (
+    <>
       <span
         className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl"
         style={{ backgroundColor: `${type.tint}1f`, color: type.tint }}
@@ -46,38 +48,48 @@ function HistoryRow({ entry }: { entry: HistoryEntry }) {
         <type.Icon className="h-6 w-6" />
       </span>
 
-      {/* Details */}
       <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2">
-          <p className="truncate font-display text-base font-semibold text-foreground">
-            {label}
-          </p>
-        </div>
+        <p className="truncate font-display text-base font-semibold text-foreground">
+          {emergencyLabel(entry.type, lang)}
+        </p>
         <p className="mt-0.5 truncate text-sm text-muted-foreground">
           {entry.role === 'victim' ? t.history.roleVictim : t.history.roleResponder}
-          {' · '}
-          {entry.place}
+          {entry.neighborhood ? ` · ${entry.neighborhood}` : ''}
         </p>
         <p className="mt-0.5 text-xs text-muted-foreground/80">
-          {formatDate(entry.date, lang)}
+          {formatDate(entry.createdAt, lang)}
         </p>
       </div>
 
-      {/* Badge de statut */}
       <span
         className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ${
-          resolved
-            ? 'bg-success/15 text-success'
-            : 'bg-coral/15 text-coral'
+          resolved ? 'bg-success/15 text-success' : 'bg-coral/15 text-coral'
         }`}
       >
         {resolved ? (
           <CheckCircle2 className="h-3.5 w-3.5" />
         ) : (
-          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          <Loader2 className="h-3.5 w-3.5 motion-safe:animate-spin" />
         )}
         {resolved ? t.history.statusResolved : t.history.statusOngoing}
       </span>
+    </>
+  )
+
+  return (
+    <li>
+      {resolved ? (
+        <div className="card-premium flex items-center gap-4 rounded-2xl p-4">
+          {body}
+        </div>
+      ) : (
+        <Link
+          href={href}
+          className="card-premium flex items-center gap-4 rounded-2xl p-4 transition-transform active:scale-[0.99]"
+        >
+          {body}
+        </Link>
+      )}
     </li>
   )
 }
@@ -85,6 +97,11 @@ function HistoryRow({ entry }: { entry: HistoryEntry }) {
 export default function HistoryPage() {
   const router = useRouter()
   const { t } = useLanguage()
+  const { data, isLoading, error } = useSWR<HistoryItem[]>(
+    '/api/history',
+    fetcher,
+  )
+  const items = data ?? []
 
   return (
     <AppShell>
@@ -99,7 +116,15 @@ export default function HistoryPage() {
         </p>
       </header>
 
-      {HISTORY.length === 0 ? (
+      {isLoading ? (
+        <div className="flex flex-1 items-center justify-center py-16">
+          <Loader2 className="h-7 w-7 animate-spin text-coral" />
+        </div>
+      ) : error ? (
+        <p role="alert" className="mt-8 rounded-2xl bg-destructive/10 p-4 text-sm text-destructive">
+          {t.errors.network}
+        </p>
+      ) : items.length === 0 ? (
         <div className="flex flex-1 flex-col items-center justify-center py-16 text-center">
           <span className="flex h-16 w-16 items-center justify-center rounded-2xl bg-secondary text-muted-foreground">
             <HistoryIcon className="h-8 w-8" />
@@ -113,8 +138,8 @@ export default function HistoryPage() {
         </div>
       ) : (
         <ul className="mt-6 flex flex-col gap-3 pb-6">
-          {HISTORY.map((entry) => (
-            <HistoryRow key={entry.id} entry={entry} />
+          {items.map((entry) => (
+            <HistoryRow key={`${entry.role}-${entry.id}`} entry={entry} />
           ))}
         </ul>
       )}

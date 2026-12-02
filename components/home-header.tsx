@@ -30,13 +30,31 @@ import {
 import { Emblem } from '@/components/emblem'
 import { LanguageSwitcher } from '@/components/language-switcher'
 import { useLanguage } from '@/lib/i18n'
+import { signOut } from '@/lib/auth-client'
 import { cn } from '@/lib/utils'
 
-export function HomeHeader({ alertCount = 4 }: { alertCount?: number }) {
+export function HomeHeader({
+  alertCount = 0,
+  location,
+}: {
+  alertCount?: number
+  location?: string
+}) {
   const router = useRouter()
   const { t, dir } = useLanguage()
   const [menuOpen, setMenuOpen] = useState(false) // tiroir lateral ouvert ?
   const [logoutOpen, setLogoutOpen] = useState(false) // modale de deconnexion ?
+  const [loggingOut, setLoggingOut] = useState(false)
+
+  async function confirmLogout() {
+    setLoggingOut(true)
+    try {
+      await signOut()
+    } finally {
+      router.replace('/login')
+      router.refresh()
+    }
+  }
 
   // Fleche "vers l'interieur de l'item" selon le sens de lecture
   const ItemArrow = dir === 'rtl' ? ChevronLeft : ChevronRight
@@ -86,7 +104,7 @@ export function HomeHeader({ alertCount = 4 }: { alertCount?: number }) {
         <div className="flex min-w-0 flex-1 items-center justify-center gap-1.5">
           <MapPin className="h-4 w-4 shrink-0 text-coral" />
           <span className="truncate text-sm font-semibold text-foreground">
-            {t.home.location}
+            {location || t.common.brand}
           </span>
         </div>
 
@@ -235,8 +253,9 @@ export function HomeHeader({ alertCount = 4 }: { alertCount?: number }) {
               </button>
               <button
                 type="button"
-                onClick={() => router.push('/')}
-                className="h-12 flex-1 rounded-2xl bg-destructive text-sm font-semibold text-destructive-foreground transition-opacity hover:opacity-90"
+                onClick={confirmLogout}
+                disabled={loggingOut}
+                className="h-12 flex-1 rounded-2xl bg-destructive text-sm font-semibold text-destructive-foreground transition-opacity hover:opacity-90 disabled:opacity-60"
               >
                 {t.logout.confirm}
               </button>

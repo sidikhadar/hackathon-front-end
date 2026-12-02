@@ -1,128 +1,145 @@
+/* ============================================================================
+   app/alerts/[id]/respond/page.tsx — LE VOISIN EST EN ROUTE (temps reel)
+   Partage sa position GPS au serveur pendant le trajet ; la victime le voit
+   bouger sur sa carte. Distance et temps estimes calcules en direct.
+   ============================================================================ */
+
 'use client'
 
-/**
- * VUE VOISIN — /alerts/[id]/respond
- * ---------------------------------
- * Ce que voit un VOISIN apres avoir clique "Je reponds" sur une alerte.
- * IMPORTANT : ce n'est PAS la vue de la victime.
- *  - La victime a la vue /alert/live (avec "Je suis en securite").
- *  - Le voisin, lui, doit se rendre chez la victime : il voit donc
- *    sa propre position (pin bleu "Vous"), la victime (pin corail),
- *    les autres voisins en route, sa distance + son temps d'arrivee,
- *    et il peut "Je suis arrive" ou "Annuler ma reponse".
- *
- * La carte est chargee dynamiquement (ssr:false) car Leaflet a besoin
- * de `window`. Le comportement est simule pour la demo.
- */
-
-import { useEffect, useMemo, useState } from 'react'
-import { useParams, useRouter } from 'next/navigation'
+import { use, useEffect, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import dynamic from 'next/dynamic'
-import Image from 'next/image'
+import useSWR from 'swr'
 import {
-  ArrowLeft,
-  MapPin,
-  Navigation,
-  Clock,
   Check,
-  X,
+  Loader2,
+  MapPinOff,
+  Navigation,
   Phone,
-  CheckCircle2,
+  Timer,
+  Users,
+  X,
 } from 'lucide-react'
 import { AppShell } from '@/components/app-shell'
+import { AuthTopBar } from '@/components/auth-topbar'
+import { ExternalNavLinks } from '@/components/external-nav-links'
 import { Button } from '@/components/ui/button'
 import { useLanguage } from '@/lib/i18n'
-import { getNeighborAlert, TONE_CLASSES } from '@/lib/neighbor-alerts'
+import { del, fetcher, post } from '@/lib/api-client'
+import type { AlertDetail } from '@/lib/api-types'
+import { distanceMeters, formatDistance } from '@/lib/geo'
+import { emergencyLabel, etaMinutes } from '@/lib/format'
+import { useWatchPosition } from '@/hooks/use-watch-position'
 
-/* Carte : composant client uniquement (export default -> pas de .then) */
 const LiveMap = dynamic(() => import('@/components/live-map'), {
   ssr: false,
-  loading: () => (
-    <div className="flex h-full w-full items-center justify-center bg-secondary">
-      <div className="h-8 w-8 animate-spin rounded-full border-2 border-coral border-t-transparent" />
-    </div>
-  ),
+  loading: () => <div className="h-full w-full animate-pulse bg-secondary" />,
 })
 
-/* Position de la victime (centre) — Tevragh-Zeina, Nouakchott */
-const VICTIM_POS = { lat: 18.0858, lng: -15.9785 }
-/* Position de depart du voisin (vous) — un peu au sud-est */
-const YOU_POS = { lat: 18.0831, lng: -15.9758 }
-
-/* Autres voisins deja en route (affiches en vert menthe) */
-const OTHERS = [
-  { id: 'o1', name: 'Mohamed O.', lat: 18.0868, lng: -15.9772, distance: 120, responded: true },
-  { id: 'o2', name: 'Aicha B.', lat: 18.0872, lng: -15.9801, distance: 310, responded: true },
-]
-
-export default function RespondPage() {
+export default function RespondPage({
+  params,
+}: {
+  params: Promise<{ id: string }>
+}) {
+  const { id } = use(params)
   const router = useRouter()
-  const params = useParams<{ id: string }>()
-  const { t, lang, dir } = useLanguage()
+  const { t, lang } = useLanguage()
+  const [busy, setBusy] = useState<'arrive' | 'cancel' | null>(null)
 
-  const alert = getNeighborAlert(params.id)
+  const {
+    data: alert,
+    mutate,
+    isValidating,
+  } = useSWR<AlertDetail>(
+    `/api/alerts/${id}`,
+    fetcher,
+    { refreshInterval: 5000 },
+  )
+  const live = alert?.status === 'active'
+  const arrived = alert?.myResponse === 'arrived'
 
-  /* Etat local : distance restante (m) qui diminue + arrivee */
-  const [remaining, setRemaining] = useState(280)
-  const [arrived, setArrived] = useState(false)
+  const { position, state } = useWatchPosition({
+    enabled: live && !arrived,
+    onSignificantMove: (p) => {
+      post(`/api/alerts/${id}/respond`, { lat: p.lat, lng: p.lng }).catch(
+        () => {},
+      )
+    },
+  })
 
-  /* SIMULATION : on se rapproche de la victime toutes les 1,5 s */
+  const notResponding = !!alert && !alert.myResponse && live
   useEffect(() => {
-    if (arrived) return
-    const timer = setInterval(() => {
-      setRemaining((d) => {
-        const next = d - 35
-        return next <= 0 ? 0 : next
-      })
-    }, 1500)
-    return () => clearInterval(timer)
-  }, [arrived])
+    // Wait for revalidation so a stale cached copy never bounces the user back.
+    if (notResponding && !isValidating) router.replace(`/alerts/${id}`)
+  }, [notResponding, isValidating, id, router])
 
-  /* Temps d'arrivee estime : ~1 min pour 80 m (marche rapide) */
-  const etaMin = useMemo(() => Math.max(1, Math.round(remaining / 80)), [remaining])
-
-  /* Alerte introuvable : petit ecran de repli */
   if (!alert) {
     return (
       <AppShell>
-        <div className="flex flex-1 flex-col items-center justify-center py-20 text-center">
-          <p className="text-base text-muted-foreground">{t.alerts.empty}</p>
-          <Button
-            className="mt-6 rounded-2xl bg-coral text-primary-foreground"
-            onClick={() => router.push('/alerts')}
-          >
-            {t.responder.backHome}
-          </Button>
+        <div className="flex flex-1 items-center justify-center">
+          <Loader2 className="h-8 w-8 animate-spin text-coral" />
         </div>
       </AppShell>
     )
   }
 
-  const { name, photo, Icon, tone, label, phone } = alert
+  const victim =
+    alert.lat != null && alert.lng != null
+      ? { lat: alert.lat, lng: alert.lng }
+      : null
+  const meters =
+    victim && position ? Math.round(distanceMeters(position, victim)) : null
+  const others = Math.max(0, alert.respondersCount - 1)
 
-  /* Formate une distance en metres ("120 m" ou "1.2 km") */
-  function fmt(m: number) {
-    return m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${m} m`
+  async function markArrived() {
+    setBusy('arrive')
+    try {
+      await post(`/api/alerts/${id}/respond`, {
+        status: 'arrived',
+        lat: position?.lat ?? null,
+        lng: position?.lng ?? null,
+      })
+      await mutate()
+    } finally {
+      setBusy(null)
+    }
   }
 
-  /* ---- Ecran de confirmation "Vous etes arrive" ---- */
-  if (arrived) {
+  async function cancel() {
+    setBusy('cancel')
+    try {
+      await del(`/api/alerts/${id}/respond`)
+      router.replace('/alerts')
+    } catch {
+      setBusy(null)
+    }
+  }
+
+  if (!live || arrived) {
     return (
       <AppShell>
-        <div className="flex flex-1 flex-col items-center justify-center py-10 text-center">
-          <span className="flex h-24 w-24 items-center justify-center rounded-full bg-success text-primary-foreground shadow-[0_20px_50px_-15px_rgba(34,153,84,0.6)] motion-safe:animate-in motion-safe:zoom-in-75 motion-safe:duration-500">
-            <CheckCircle2 className="h-12 w-12" strokeWidth={2.4} />
+        <div className="flex flex-1 flex-col items-center justify-center text-center">
+          <span className="flex h-20 w-20 items-center justify-center rounded-full bg-success/15 text-success">
+            <Check className="h-10 w-10" strokeWidth={2.5} />
           </span>
-          <h1 className="mt-8 text-balance font-display text-3xl font-semibold text-foreground">
-            {t.responder.arrivedTitle}
+          <h1 className="mt-6 text-balance font-display text-2xl font-semibold text-foreground">
+            {live ? t.responder.arrivedTitle : t.realtime.closedTitle}
           </h1>
-          <p className="mt-2 max-w-[20rem] text-pretty text-base leading-relaxed text-muted-foreground">
-            {t.responder.arrivedMsg}
+          <p className="mt-2 max-w-xs text-pretty text-sm leading-relaxed text-muted-foreground">
+            {live ? t.responder.arrivedMsg : t.realtime.closedSub}
           </p>
+          {live && alert.victimPhone && (
+            <a
+              href={`tel:${alert.victimPhone}`}
+              className="mt-6 inline-flex h-12 items-center gap-2 rounded-2xl border border-border bg-card px-5 text-sm font-semibold text-foreground"
+            >
+              <Phone className="h-4 w-4 text-coral" />
+              {t.responder.callVictim}
+            </a>
+          )}
           <Button
-            size="lg"
             onClick={() => router.push('/home')}
-            className="mt-10 h-14 w-full rounded-2xl bg-coral text-base font-semibold text-primary-foreground hover:bg-coral/90"
+            className="mt-4 h-12 rounded-2xl bg-coral px-6 text-primary-foreground hover:bg-coral/90"
           >
             {t.responder.backHome}
           </Button>
@@ -131,119 +148,90 @@ export default function RespondPage() {
     )
   }
 
-  /* ---- Vue principale : carte + panneau "En route" ---- */
   return (
-    <AppShell className="!px-0 !pb-0">
-      {/* Barre haute */}
-      <div className="flex items-center justify-between gap-3 px-5 pt-1">
+    <AppShell>
+      <AuthTopBar onBack={() => router.push(`/alerts/${id}`)} />
+
+      <header className="mt-4">
+        <p className="text-xs font-medium uppercase tracking-wide text-coral">
+          {t.responder.helping}
+        </p>
+        <h1 className="mt-1 text-balance font-display text-2xl font-semibold text-foreground">
+          {alert.victimName} · {emergencyLabel(alert.type, lang)}
+        </h1>
+      </header>
+
+      <div className="relative mt-4 h-[38vh] w-full overflow-hidden rounded-3xl border border-border">
+          <LiveMap victim={victim} you={position} />
+          {victim && <ExternalNavLinks lat={victim.lat} lng={victim.lng} />}
+        {state !== 'ok' && state !== 'pending' && (
+          <div className="absolute inset-x-3 bottom-3 z-[500] flex items-center gap-2 rounded-2xl bg-card/95 px-3 py-2 text-xs font-medium text-foreground shadow-lg">
+            <MapPinOff className="h-4 w-4 shrink-0 text-coral" />
+            {t.realtime.gpsOff}
+          </div>
+        )}
+      </div>
+
+      <div className="mt-4 grid grid-cols-2 gap-2.5" aria-live="polite">
+        <div className="rounded-2xl border border-border bg-card p-3.5">
+          <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <Navigation className="h-3.5 w-3.5 text-coral" />
+            {t.responder.distanceLabel}
+          </p>
+          <p dir="ltr" className="mt-1 text-xl font-semibold text-foreground">
+            {meters != null ? formatDistance(meters) : '—'}
+          </p>
+        </div>
+        <div className="rounded-2xl border border-border bg-card p-3.5">
+          <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <Timer className="h-3.5 w-3.5 text-coral" />
+            {t.responder.etaLabel}
+          </p>
+          <p className="mt-1 text-xl font-semibold text-foreground">
+            {meters != null ? `${etaMinutes(meters)} ${t.responder.min}` : '—'}
+          </p>
+        </div>
+      </div>
+
+      {others > 0 && (
+        <p className="mt-3 flex items-center gap-2 text-sm text-muted-foreground">
+          <Users className="h-4 w-4 text-success" />
+          {others} {others === 1 ? t.responder.othersOne : t.responder.othersMany}
+        </p>
+      )}
+
+      <div className="mt-auto flex flex-col gap-2.5 pt-6">
+        {alert.victimPhone && (
+          <a
+            href={`tel:${alert.victimPhone}`}
+            className="inline-flex h-14 w-full items-center justify-center gap-2 rounded-2xl border border-border bg-card text-base font-semibold text-foreground transition-colors hover:bg-accent"
+          >
+            <Phone className="h-5 w-5 text-coral" />
+            {t.responder.callVictim}
+          </a>
+        )}
+        <Button
+          size="lg"
+          onClick={markArrived}
+          disabled={busy !== null}
+          className="h-14 w-full rounded-2xl bg-success text-base font-semibold text-primary-foreground hover:bg-success/90"
+        >
+          {busy === 'arrive' ? (
+            <Loader2 className="h-5 w-5 animate-spin" />
+          ) : (
+            <Check className="h-5 w-5" />
+          )}
+          {t.responder.arrived}
+        </Button>
         <button
           type="button"
-          onClick={() => router.push(`/alerts/${params.id}`)}
-          aria-label={t.common.back}
-          className="flex h-10 w-10 items-center justify-center rounded-full border border-border bg-card/80 text-foreground backdrop-blur transition-colors hover:bg-accent rtl:rotate-180"
+          onClick={cancel}
+          disabled={busy !== null}
+          className="inline-flex min-h-11 items-center justify-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground"
         >
-          <ArrowLeft className="h-5 w-5" />
+          <X className="h-4 w-4" />
+          {t.responder.cancel}
         </button>
-        <div className="text-center">
-          <p className="font-display text-lg font-semibold leading-none text-foreground">
-            {t.responder.title}
-          </p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            {t.responder.helping} · {name}
-          </p>
-        </div>
-        <span className="h-10 w-10" />
-      </div>
-
-      {/* Carte : victime au centre, vous (bleu), autres voisins (vert) */}
-      <div className="relative mt-3 h-[40vh] w-full overflow-hidden">
-        <LiveMap center={VICTIM_POS} responders={OTHERS} you={YOU_POS} />
-
-        {/* Badge distance/ETA pose sur la carte */}
-        <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center">
-          <div className="pointer-events-auto flex items-center gap-4 rounded-full border border-[#1f6feb]/30 bg-card/90 px-5 py-2.5 shadow-lg backdrop-blur">
-            <span className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
-              <Navigation className="h-4 w-4 text-[#1f6feb]" />
-              <span dir="ltr">{fmt(remaining)}</span>
-            </span>
-            <span className="h-4 w-px bg-border" />
-            <span className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
-              <Clock className="h-4 w-4 text-[#1f6feb]" />
-              <span dir="ltr">
-                {etaMin} {t.responder.min}
-              </span>
-            </span>
-          </div>
-        </div>
-      </div>
-
-      {/* Panneau bas : victime + actions */}
-      <div className="flex flex-1 flex-col rounded-t-3xl border-t border-border bg-background px-5 pt-5">
-        {/* Rappel de qui on aide */}
-        <div className="flex items-center gap-3">
-          <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-2xl ring-1 ring-border">
-            <Image
-              src={photo || '/placeholder.svg'}
-              alt={name}
-              fill
-              sizes="56px"
-              className="object-cover"
-            />
-          </div>
-          <div className="min-w-0 flex-1">
-            <p className="truncate font-display text-lg font-semibold text-foreground">
-              {name}
-            </p>
-            <span
-              className={`mt-0.5 inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-semibold ${TONE_CLASSES[tone]}`}
-            >
-              <Icon className="h-3.5 w-3.5" />
-              {label[lang]}
-            </span>
-          </div>
-          {/* Appel rapide de la victime */}
-          <a
-            href={`tel:${phone.replace(/\s/g, '')}`}
-            aria-label={t.responder.callVictim}
-            className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-coral text-primary-foreground shadow-sm transition-transform active:scale-95"
-          >
-            <Phone className="h-5 w-5" />
-          </a>
-        </div>
-
-        {/* Compteur autres voisins en route */}
-        <div className="mt-4 flex items-center gap-2 rounded-2xl border border-success/30 bg-success/10 px-4 py-3">
-          <span className="relative flex h-2.5 w-2.5">
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-success opacity-75" />
-            <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-success" />
-          </span>
-          <span className="text-sm font-medium text-foreground">
-            {OTHERS.length}{' '}
-            {OTHERS.length <= 1
-              ? t.responder.othersOne
-              : t.responder.othersMany}
-          </span>
-        </div>
-
-        {/* Actions bas d'ecran */}
-        <div className="mt-auto flex flex-col gap-3 py-4">
-          <Button
-            size="lg"
-            onClick={() => setArrived(true)}
-            className="h-16 w-full rounded-2xl bg-success text-base font-semibold text-primary-foreground hover:bg-success/90"
-          >
-            <Check className={dir === 'rtl' ? 'ml-1 h-6 w-6' : 'mr-1 h-6 w-6'} />
-            {t.responder.arrived}
-          </Button>
-          <Button
-            variant="ghost"
-            onClick={() => router.push(`/alerts/${params.id}`)}
-            className="h-12 w-full rounded-2xl text-sm font-semibold text-muted-foreground hover:bg-secondary hover:text-foreground"
-          >
-            <X className={dir === 'rtl' ? 'ml-1 h-4 w-4' : 'mr-1 h-4 w-4'} />
-            {t.responder.cancel}
-          </Button>
-        </div>
       </div>
     </AppShell>
   )

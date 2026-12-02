@@ -242,6 +242,11 @@
      - .rl-pin--victim  : gros point corail avec halo pulsant (la victime)
      - .rl-pin--neighbor: point vert menthe (voisin) ; plus vif s'il repond
    ---------------------------------------------------------------------------- */
+/* OpenStreetMap only serves light tiles for free; invert them to fit the dark UI. */
+.rl-dark-tiles {
+  filter: invert(1) hue-rotate(180deg) brightness(0.9) contrast(0.9) saturate(0.6);
+}
+
 .rl-pin {
   position: relative;
   display: flex;

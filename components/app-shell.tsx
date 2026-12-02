@@ -36,7 +36,7 @@ export function AppShell({
       </div>
 
       {/* --- Colonne principale (contenu reel de la page) --- */}
-      <div
+      <main
         className={cn(
           'relative z-10 flex w-full max-w-[440px] flex-col px-5',
           // Zones de securite : evite l'encoche / la barre de gestes iOS
@@ -46,7 +46,7 @@ export function AppShell({
         )}
       >
         {children}
-      </div>
+      </main>
     </div>
   )
 }

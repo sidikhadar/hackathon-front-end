@@ -1,30 +1,32 @@
 'use client'
 
 /**
- * PAGE CARTE TEMPS REEL — /alert/live
- * -----------------------------------
- * Affiche une carte (react-leaflet) avec :
- *  - le pin de la victime (vous) qui pulse au centre,
- *  - les pins des voisins qui ont repondu (vert menthe),
- *  - une liste de voisins avec distances + bouton "Je vais aider",
- *  - un compteur en direct ("X voisins en route").
- *
- * NOTE : la carte est chargee dynamiquement (ssr: false) car Leaflet a
- * besoin de l'objet `window` du navigateur, qui n'existe pas cote serveur.
- * Le comportement (voisins qui repondent) est SIMULE avec un minuteur.
+ * VUE VICTIME — /alert/live?id=123
+ * Suit en direct (rafraichi toutes les 4 s) les voisins qui viennent aider,
+ * avec leur position sur une vraie carte. "Je suis en securite" cloture.
  */
 
-import { useEffect, useMemo, useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { Suspense, useState } from 'react'
+import { useRouter, useSearchParams } from 'next/navigation'
 import dynamic from 'next/dynamic'
-import { ArrowLeft, Check, MapPin, Navigation, ShieldCheck } from 'lucide-react'
+import useSWR from 'swr'
+import {
+  ArrowLeft,
+  Check,
+  Loader2,
+  MapPin,
+  Navigation,
+  Phone,
+  ShieldCheck,
+} from 'lucide-react'
 import { AppShell } from '@/components/app-shell'
 import { Button } from '@/components/ui/button'
 import { useLanguage } from '@/lib/i18n'
+import { fetcher, post } from '@/lib/api-client'
+import type { AlertDetail } from '@/lib/api-types'
+import { formatDistance } from '@/lib/geo'
 import { cn } from '@/lib/utils'
 
-/* Chargement de la carte uniquement cote client (pas de rendu serveur).
-   Le composant est exporte en `export default`, donc pas de `.then(...)`. */
 const LiveMap = dynamic(() => import('@/components/live-map'), {
   ssr: false,
   loading: () => (
@@ -34,194 +36,221 @@ const LiveMap = dynamic(() => import('@/components/live-map'), {
   ),
 })
 
-/* Type d'un voisin affiche sur la carte + dans la liste */
-export type Neighbor = {
-  id: string
-  name: string
-  distance: number // en metres
-  lat: number
-  lng: number
-  responded: boolean // a clique "Je vais aider" ?
+export default function LiveAlertPage() {
+  return (
+    <Suspense fallback={<FullLoader />}>
+      <LiveAlertContent />
+    </Suspense>
+  )
 }
 
-/* Position de la victime (centre de la carte) — Tevragh-Zeina, Nouakchott */
-const VICTIM_POS = { lat: 18.0858, lng: -15.9785 }
+function FullLoader() {
+  return (
+    <AppShell>
+      <div className="flex flex-1 items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin text-coral" />
+      </div>
+    </AppShell>
+  )
+}
 
-/* Liste initiale de voisins simules autour de la victime */
-const INITIAL_NEIGHBORS: Neighbor[] = [
-  { id: 'n1', name: 'Mohamed O.', distance: 120, lat: 18.0868, lng: -15.9772, responded: false },
-  { id: 'n2', name: 'Fatimetou M.', distance: 240, lat: 18.0845, lng: -15.9799, responded: false },
-  { id: 'n3', name: 'Sidi A.', distance: 310, lat: 18.0872, lng: -15.9801, responded: false },
-  { id: 'n4', name: 'Aicha B.', distance: 480, lat: 18.0839, lng: -15.9765, responded: false },
-]
-
-export default function LiveAlertPage() {
+function LiveAlertContent() {
   const router = useRouter()
-  const { t, lang } = useLanguage()
+  const params = useSearchParams()
+  const { t } = useLanguage()
+  const [resolving, setResolving] = useState(false)
 
-  const [neighbors, setNeighbors] = useState<Neighbor[]>(INITIAL_NEIGHBORS)
+  // Sans ?id, on retrouve l'alerte active de l'utilisateur.
+  const { data: list } = useSWR<{ myActiveId: number | null }>(
+    params.get('id') ? null : '/api/alerts',
+    fetcher,
+  )
+  const id = params.get('id') ?? list?.myActiveId ?? null
 
-  /* SIMULATION : deux voisins repondent automatiquement apres quelques
-     secondes, pour montrer le compteur qui augmente en direct. */
-  useEffect(() => {
-    const t1 = setTimeout(() => {
-      setNeighbors((prev) =>
-        prev.map((n) => (n.id === 'n1' ? { ...n, responded: true } : n)),
-      )
-    }, 2500)
-    const t2 = setTimeout(() => {
-      setNeighbors((prev) =>
-        prev.map((n) => (n.id === 'n2' ? { ...n, responded: true } : n)),
-      )
-    }, 5000)
-    return () => {
-      clearTimeout(t1)
-      clearTimeout(t2)
-    }
-  }, [])
-
-  /* Nombre de voisins "en route" (recalcule a chaque changement) */
-  const enRoute = useMemo(
-    () => neighbors.filter((n) => n.responded).length,
-    [neighbors],
+  const { data: alert, error } = useSWR<AlertDetail>(
+    id ? `/api/alerts/${id}` : null,
+    fetcher,
+    { refreshInterval: 4000 },
   )
 
-  /* Bascule manuelle du bouton "Je vais aider" pour un voisin */
-  function toggleHelp(id: string) {
-    setNeighbors((prev) =>
-      prev.map((n) => (n.id === id ? { ...n, responded: !n.responded } : n)),
+  if (list && !list.myActiveId && !params.get('id')) {
+    router.replace('/home')
+    return <FullLoader />
+  }
+  if (error) {
+    return (
+      <AppShell>
+        <div className="flex flex-1 flex-col items-center justify-center py-20 text-center">
+          <p className="text-base text-muted-foreground">{t.errors.notFound}</p>
+          <Button
+            className="mt-6 h-12 rounded-2xl bg-coral text-primary-foreground"
+            onClick={() => router.push('/home')}
+          >
+            {t.responder.backHome}
+          </Button>
+        </div>
+      </AppShell>
     )
   }
+  if (!alert) return <FullLoader />
 
-  /* Formate une distance en metres ("120 m" ou "1.2 km") */
-  function formatDistance(m: number) {
-    return m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${m} m`
+  const victim =
+    alert.lat != null && alert.lng != null
+      ? { lat: alert.lat, lng: alert.lng }
+      : null
+  const helpers = alert.responders
+    .filter((r) => r.lat != null && r.lng != null)
+    .map((r) => ({
+      id: r.userId,
+      lat: r.lat!,
+      lng: r.lng!,
+      arrived: r.status === 'arrived',
+    }))
+  const enRoute = alert.responders.length
+
+  async function handleResolve() {
+    setResolving(true)
+    try {
+      await post(`/api/alerts/${alert!.id}/resolve`)
+      router.replace('/home')
+    } catch {
+      setResolving(false)
+    }
   }
 
   return (
     <AppShell className="!px-0 !pb-0">
-      {/* --- Barre haute (au-dessus de la carte) --- */}
       <div className="flex items-center justify-between gap-3 px-5 pt-1">
         <button
           type="button"
           onClick={() => router.push('/home')}
           aria-label={t.common.back}
-          className="flex h-10 w-10 items-center justify-center rounded-full border border-border bg-card/80 text-foreground backdrop-blur transition-colors hover:bg-accent rtl:rotate-180"
+          className="flex h-11 w-11 items-center justify-center rounded-full border border-border bg-card/80 text-foreground backdrop-blur transition-colors hover:bg-accent rtl:rotate-180"
         >
           <ArrowLeft className="h-5 w-5" />
         </button>
-
         <div className="text-center">
           <p className="font-display text-lg font-semibold leading-none text-foreground">
             {t.live.title}
           </p>
-          <p className="mt-1 text-xs text-muted-foreground">{t.live.subtitle}</p>
+          <p className="mt-1 flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
+            <span className="h-1.5 w-1.5 rounded-full bg-coral motion-safe:animate-pulse" />
+            {t.realtime.live}
+          </p>
         </div>
-
-        {/* Espace symetrique pour centrer le titre */}
-        <span className="h-10 w-10" />
+        <span className="h-11 w-11" />
       </div>
 
-      {/* --- Carte temps reel --- */}
       <div className="relative mt-3 h-[42vh] w-full overflow-hidden">
-        <LiveMap center={VICTIM_POS} responders={neighbors} />
+        <LiveMap victim={victim} helpers={helpers} />
 
-        {/* Badge compteur "X voisins en route" pose sur la carte */}
-        <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center">
-          <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-success/30 bg-card/90 px-4 py-2 shadow-lg backdrop-blur">
+        <div className="pointer-events-none absolute inset-x-0 bottom-3 z-[500] flex justify-center">
+          <div
+            className="flex items-center gap-2 rounded-full border border-success/30 bg-card/90 px-4 py-2 shadow-lg backdrop-blur"
+            aria-live="polite"
+          >
             <span className="relative flex h-2.5 w-2.5">
               <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-success opacity-75" />
               <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-success" />
             </span>
             <span className="text-sm font-semibold text-foreground">
-              {enRoute}{' '}
-              {enRoute <= 1 ? t.live.enRouteOne : t.live.enRouteMany}
+              {enRoute} {enRoute <= 1 ? t.live.enRouteOne : t.live.enRouteMany}
             </span>
           </div>
         </div>
       </div>
 
-      {/* --- Liste des voisins (feuille arrondie sous la carte) --- */}
       <div className="flex flex-1 flex-col rounded-t-3xl border-t border-border bg-background px-5 pt-5">
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="font-display text-lg font-semibold text-foreground">
-            {t.live.neighborsTitle}
-          </h2>
-          <span className="text-xs text-muted-foreground">
-            {neighbors.length} {t.live.notified}
-          </span>
-        </div>
+        <h2 className="mb-3 font-display text-lg font-semibold text-foreground">
+          {t.live.neighborsTitle}
+        </h2>
 
-        {/* Cartes voisins (defilables) */}
-        <div className="flex flex-col gap-2.5 overflow-y-auto pb-4">
-          {neighbors.map((n) => (
-            <div
-              key={n.id}
-              className={cn(
-                'flex items-center gap-3 rounded-2xl border p-3 transition-colors',
-                n.responded
-                  ? 'border-success/40 bg-success/10'
-                  : 'border-border bg-card',
-              )}
-            >
-              {/* Pastille avec initiale du voisin */}
-              <span
-                className={cn(
-                  'flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-sm font-semibold',
-                  n.responded
-                    ? 'bg-success text-primary-foreground'
-                    : 'bg-secondary text-foreground',
-                )}
-              >
-                {n.name.charAt(0)}
-              </span>
+        {alert.responders.length === 0 ? (
+          <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-border px-4 py-6 text-center">
+            <Loader2 className="h-5 w-5 animate-spin text-coral" />
+            <p className="text-sm font-semibold text-foreground">
+              {t.realtime.waiting}
+            </p>
+            <p className="text-xs text-muted-foreground">
+              {t.realtime.waitingSub}
+            </p>
+          </div>
+        ) : (
+          <ul className="flex flex-col gap-2.5 overflow-y-auto pb-4">
+            {alert.responders.map((r) => {
+              const arrived = r.status === 'arrived'
+              return (
+                <li
+                  key={r.userId}
+                  className={cn(
+                    'flex items-center gap-3 rounded-2xl border p-3',
+                    arrived
+                      ? 'border-success/40 bg-success/10'
+                      : 'border-border bg-card',
+                  )}
+                >
+                  <span
+                    className={cn(
+                      'flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-sm font-semibold',
+                      arrived
+                        ? 'bg-success text-primary-foreground'
+                        : 'bg-secondary text-foreground',
+                    )}
+                    aria-hidden
+                  >
+                    {r.name.charAt(0).toUpperCase()}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-semibold text-foreground">
+                      {r.name}
+                    </p>
+                    <p className="flex items-center gap-1 text-xs text-muted-foreground">
+                      {arrived ? (
+                        <>
+                          <Check className="h-3 w-3 text-success" />
+                          {t.realtime.arrived}
+                        </>
+                      ) : r.distanceM != null ? (
+                        <>
+                          <Navigation className="h-3 w-3 text-coral" />
+                          {t.live.away}{' '}
+                          <span dir="ltr">{formatDistance(r.distanceM)}</span>
+                        </>
+                      ) : (
+                        <>
+                          <MapPin className="h-3 w-3" />
+                          {t.realtime.noPosition}
+                        </>
+                      )}
+                    </p>
+                  </div>
+                  {r.phone && (
+                    <a
+                      href={`tel:${r.phone}`}
+                      aria-label={`${t.realtime.call} ${r.name}`}
+                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-coral text-primary-foreground transition-transform active:scale-95"
+                    >
+                      <Phone className="h-4 w-4" />
+                    </a>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+        )}
 
-              {/* Nom + distance */}
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-semibold text-foreground">
-                  {n.name}
-                </p>
-                <p className="flex items-center gap-1 text-xs text-muted-foreground">
-                  <MapPin className="h-3 w-3 text-coral" />
-                  {t.live.away} {formatDistance(n.distance)}
-                </p>
-              </div>
-
-              {/* Bouton "Je vais aider" / etat "En route" */}
-              <Button
-                size="sm"
-                onClick={() => toggleHelp(n.id)}
-                className={cn(
-                  'h-9 shrink-0 rounded-full px-3 text-xs font-semibold transition-all',
-                  n.responded
-                    ? 'bg-success/20 text-success hover:bg-success/30'
-                    : 'bg-coral text-primary-foreground hover:bg-coral/90',
-                )}
-              >
-                {n.responded ? (
-                  <>
-                    <Check className="mr-1 h-3.5 w-3.5" />
-                    {t.live.responded}
-                  </>
-                ) : (
-                  <>
-                    <Navigation className="mr-1 h-3.5 w-3.5" />
-                    {t.live.willHelp}
-                  </>
-                )}
-              </Button>
-            </div>
-          ))}
-        </div>
-
-        {/* Bouton bas : marquer l'alerte comme resolue */}
         <div className="mt-auto border-t border-border py-4">
           <Button
             size="lg"
-            onClick={() => router.push('/home')}
-            className="h-13 w-full rounded-2xl bg-success text-base font-semibold text-primary-foreground hover:bg-success/90"
+            onClick={handleResolve}
+            disabled={resolving || alert.status !== 'active'}
+            className="h-14 w-full rounded-2xl bg-success text-base font-semibold text-primary-foreground hover:bg-success/90"
           >
-            <ShieldCheck className="mr-1 h-5 w-5" />
+            {resolving ? (
+              <Loader2 className="h-5 w-5 animate-spin" />
+            ) : (
+              <ShieldCheck className="h-5 w-5" />
+            )}
             {t.live.resolved}
           </Button>
         </div>

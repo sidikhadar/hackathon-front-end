@@ -1,98 +1,118 @@
 /* ============================================================================
-   app/profile/page.tsx — PROFIL UTILISATEUR (modifiable)
+   app/profile/page.tsx — PROFIL UTILISATEUR (donnees reelles, modifiable)
    ----------------------------------------------------------------------------
-   Accessible depuis le menu lateral. Affiche :
-     - photo + nom + "membre depuis"
-     - infos (telephone, quartier)          -> MODIFIABLES
-     - contact d'urgence enregistre          -> MODIFIABLE
-     - score de reputation DISCRET et non alarmant (barre + libelle positif)
-     - bouton "Signaler un abus" (ouvre une modale de confirmation)
-   Bouton "Modifier" -> passe en mode edition (champs), puis Enregistrer/Annuler.
-   Bilingue FR/AR avec support RTL. Coherent avec le design de l'app.
+   - nom, quartier et contact d'urgence : modifiables (PATCH /api/profile,
+     valides cote serveur)
+   - telephone : affiche en lecture seule, c'est l'identifiant de connexion
+   - compteurs reels : personnes aidees, alertes envoyees
    ============================================================================ */
 
 'use client'
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import Image from 'next/image'
+import useSWR from 'swr'
 import {
   Phone,
   MapPin,
-  ShieldCheck,
-  Flag,
-  Camera,
-  HeartHandshake,
   Bell,
   CheckCircle2,
   Pencil,
   Check,
+  Loader2,
+  Lock,
 } from 'lucide-react'
 import { AppShell } from '@/components/app-shell'
 import { AuthTopBar } from '@/components/auth-topbar'
 import { useLanguage } from '@/lib/i18n'
+import { fetcher, patch } from '@/lib/api-client'
+import { formatPhone } from '@/lib/format'
+import type { ProfileWithStats } from '@/lib/api-types'
 
-/* Donnees utilisateur simulees (front seulement) */
-type ProfileData = {
+type Draft = {
   name: string
-  phone: string
   neighborhood: string
   emergencyName: string
   emergencyPhone: string
 }
 
-const INITIAL: ProfileData = {
-  name: 'Sidi Mohamed',
-  phone: '+222 44 22 11 00',
-  neighborhood: 'Tevragh-Zeina, Nouakchott',
-  emergencyName: 'Fatimetou (sœur)',
-  emergencyPhone: '+222 22 33 44 55',
-}
-
-const STATIC = {
-  photo: '/victims/sidi.png',
-  memberSince: '2025',
-  reputation: 92, // sur 100 — affiche de facon discrete
-  helped: 12,
-  alerts: 3,
+function initials(name: string) {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase())
+    .join('')
 }
 
 export default function ProfilePage() {
   const router = useRouter()
   const { t } = useLanguage()
+  const { data, isLoading, mutate } = useSWR<ProfileWithStats>(
+    '/api/profile',
+    fetcher,
+  )
 
-  const [data, setData] = useState<ProfileData>(INITIAL)
   const [editing, setEditing] = useState(false)
-  const [draft, setDraft] = useState<ProfileData>(INITIAL)
+  const [draft, setDraft] = useState<Draft | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   const [savedToast, setSavedToast] = useState(false)
 
-  const [reportOpen, setReportOpen] = useState(false)
-  const [reportSent, setReportSent] = useState(false)
-
   function startEdit() {
-    setDraft(data)
+    if (!data) return
+    setDraft({
+      name: data.name,
+      neighborhood: data.neighborhood,
+      emergencyName: data.emergencyName,
+      emergencyPhone: data.emergencyPhone,
+    })
+    setError(null)
     setEditing(true)
   }
-  function cancelEdit() {
-    setEditing(false)
-  }
-  function saveEdit() {
-    setData(draft)
-    setEditing(false)
-    setSavedToast(true)
-    setTimeout(() => setSavedToast(false), 1800)
-  }
-  function set<K extends keyof ProfileData>(key: K, value: string) {
-    setDraft((d) => ({ ...d, [key]: value }))
+
+  async function saveEdit() {
+    if (!draft) return
+    if (draft.name.trim().length < 2) {
+      setError(t.errors.generic)
+      return
+    }
+    setSaving(true)
+    setError(null)
+    try {
+      await patch('/api/profile', {
+        name: draft.name,
+        neighborhood: draft.neighborhood,
+        emergencyName: draft.emergencyName,
+        emergencyPhone: draft.emergencyPhone,
+      })
+      await mutate()
+      setEditing(false)
+      setSavedToast(true)
+      setTimeout(() => setSavedToast(false), 1800)
+    } catch {
+      setError(t.errors.generic)
+    } finally {
+      setSaving(false)
+    }
   }
 
-  function submitReport() {
-    setReportSent(true)
-    setTimeout(() => {
-      setReportOpen(false)
-      setReportSent(false)
-    }, 1600)
+  function set<K extends keyof Draft>(key: K, value: string) {
+    setDraft((d) => (d ? { ...d, [key]: value } : d))
   }
+
+  if (isLoading || !data) {
+    return (
+      <AppShell>
+        <AuthTopBar onBack={() => router.push('/home')} />
+        <div className="flex flex-1 items-center justify-center">
+          <Loader2 className="h-7 w-7 animate-spin text-coral" />
+        </div>
+      </AppShell>
+    )
+  }
+
+  const memberSince = new Date(data.createdAt).getFullYear()
 
   return (
     <AppShell>
@@ -106,7 +126,7 @@ export default function ProfilePage() {
           <button
             type="button"
             onClick={startEdit}
-            className="inline-flex items-center gap-1.5 rounded-full bg-secondary px-4 py-2 text-sm font-semibold text-foreground transition-colors active:bg-secondary/60"
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-secondary px-4 text-sm font-semibold text-foreground transition-colors active:bg-secondary/60"
           >
             <Pencil className="h-4 w-4" />
             {t.profile.edit}
@@ -114,34 +134,23 @@ export default function ProfilePage() {
         )}
       </header>
 
-      {/* --- Carte identite : photo + nom + membre depuis --- */}
       <section className="card-premium mt-6 flex flex-col items-center rounded-3xl p-6 text-center">
-        <div className="relative">
-          <Image
-            src={STATIC.photo || '/placeholder.svg'}
-            alt={data.name}
-            width={96}
-            height={96}
-            className="h-24 w-24 rounded-full object-cover ring-2 ring-coral/30"
-          />
-          {editing && (
-            <button
-              type="button"
-              aria-label={t.profile.editPhoto}
-              className="absolute -bottom-1 end-0 flex h-8 w-8 items-center justify-center rounded-full bg-coral text-primary-foreground shadow-md transition-transform active:scale-95"
-            >
-              <Camera className="h-4 w-4" />
-            </button>
-          )}
-        </div>
+        <span
+          aria-hidden="true"
+          className="flex h-24 w-24 items-center justify-center rounded-full bg-coral/15 font-display text-3xl font-semibold text-coral ring-2 ring-coral/30"
+        >
+          {initials(data.name)}
+        </span>
 
-        {editing ? (
+        {editing && draft ? (
           <div className="mt-4 w-full text-start">
-            <FieldLabel>{t.profile.nameLabel}</FieldLabel>
+            <FieldLabel htmlFor="p-name">{t.profile.nameLabel}</FieldLabel>
             <TextField
+              id="p-name"
               value={draft.name}
               onChange={(v) => set('name', v)}
-              placeholder={t.profile.nameLabel}
+              maxLength={60}
+              autoComplete="name"
             />
           </div>
         ) : (
@@ -150,51 +159,37 @@ export default function ProfilePage() {
               {data.name}
             </h2>
             <p className="mt-0.5 text-sm text-muted-foreground">
-              {t.profile.memberSince} {STATIC.memberSince}
+              {t.profile.memberSince} {memberSince}
             </p>
           </>
         )}
 
-        {/* Deux petites stats d'entraide (positives) — masquees en edition */}
         {!editing && (
           <div className="mt-5 flex w-full gap-3">
-            <div className="flex-1 rounded-2xl bg-secondary/60 p-3">
-              <p className="font-display text-2xl font-semibold text-foreground">
-                {STATIC.helped}
-              </p>
-              <p className="text-xs text-muted-foreground">
-                {t.profile.statHelped}
-              </p>
-            </div>
-            <div className="flex-1 rounded-2xl bg-secondary/60 p-3">
-              <p className="font-display text-2xl font-semibold text-foreground">
-                {STATIC.alerts}
-              </p>
-              <p className="text-xs text-muted-foreground">
-                {t.profile.statAlerts}
-              </p>
-            </div>
+            <Stat value={data.stats.helped} label={t.profile.statHelped} />
+            <Stat value={data.stats.alertsSent} label={t.profile.statAlerts} />
           </div>
         )}
       </section>
 
-      {/* --- Infos de contact --- */}
-      {editing ? (
+      {editing && draft ? (
         <section className="card-premium mt-4 flex flex-col gap-4 rounded-3xl p-5">
           <div>
-            <FieldLabel>{t.profile.phoneLabel}</FieldLabel>
-            <TextField
-              value={draft.phone}
-              onChange={(v) => set('phone', v)}
-              type="tel"
-              dir="ltr"
-            />
+            <FieldLabel htmlFor="p-phone">{t.profile.phoneLabel}</FieldLabel>
+            <div className="flex h-12 items-center gap-2 rounded-xl border border-border bg-secondary/20 px-4 text-base text-muted-foreground">
+              <Lock className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span id="p-phone" dir="ltr">
+                {formatPhone(data.phone)}
+              </span>
+            </div>
           </div>
           <div>
-            <FieldLabel>{t.profile.neighborhoodLabel}</FieldLabel>
+            <FieldLabel htmlFor="p-hood">{t.profile.neighborhoodLabel}</FieldLabel>
             <TextField
+              id="p-hood"
               value={draft.neighborhood}
               onChange={(v) => set('neighborhood', v)}
+              maxLength={80}
             />
           </div>
         </section>
@@ -203,19 +198,18 @@ export default function ProfilePage() {
           <InfoRow
             icon={<Phone className="h-5 w-5" />}
             label={t.profile.phoneLabel}
-            value={data.phone}
+            value={formatPhone(data.phone)}
             ltr
           />
           <div className="mx-4 h-px bg-border" />
           <InfoRow
             icon={<MapPin className="h-5 w-5" />}
             label={t.profile.neighborhoodLabel}
-            value={data.neighborhood}
+            value={data.neighborhood || '–'}
           />
         </section>
       )}
 
-      {/* --- Contact d'urgence enregistre --- */}
       <section className="card-premium mt-4 rounded-3xl p-5">
         <div className="flex items-center gap-2">
           <Bell className="h-4 w-4 text-coral" />
@@ -227,162 +221,97 @@ export default function ProfilePage() {
           {t.profile.emergencySub}
         </p>
 
-        {editing ? (
+        {editing && draft ? (
           <div className="mt-3 flex flex-col gap-4">
             <div>
-              <FieldLabel>{t.profile.emergencyNameLabel}</FieldLabel>
+              <FieldLabel htmlFor="p-ename">{t.profile.emergencyNameLabel}</FieldLabel>
               <TextField
+                id="p-ename"
                 value={draft.emergencyName}
                 onChange={(v) => set('emergencyName', v)}
+                maxLength={80}
               />
             </div>
             <div>
-              <FieldLabel>{t.profile.emergencyPhoneLabel}</FieldLabel>
+              <FieldLabel htmlFor="p-ephone">{t.profile.emergencyPhoneLabel}</FieldLabel>
               <TextField
+                id="p-ephone"
                 value={draft.emergencyPhone}
                 onChange={(v) => set('emergencyPhone', v)}
                 type="tel"
                 dir="ltr"
+                inputMode="tel"
+                maxLength={20}
               />
             </div>
           </div>
-        ) : (
-          <div className="mt-3 flex items-center justify-between rounded-2xl bg-secondary/60 p-3">
+        ) : data.emergencyPhone ? (
+          <a
+            href={`tel:${data.emergencyPhone}`}
+            className="mt-3 flex items-center justify-between rounded-2xl bg-secondary/60 p-3 transition-colors active:bg-secondary"
+          >
             <div className="min-w-0">
               <p className="truncate text-sm font-semibold text-foreground">
-                {data.emergencyName}
+                {data.emergencyName || '–'}
               </p>
               <p dir="ltr" className="truncate text-sm text-muted-foreground">
-                {data.emergencyPhone}
+                {formatPhone(data.emergencyPhone)}
               </p>
             </div>
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-coral/15 text-coral">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-coral/15 text-coral">
               <Phone className="h-5 w-5" />
+              <span className="sr-only">{t.realtime.call}</span>
             </span>
-          </div>
+          </a>
+        ) : (
+          <p className="mt-3 rounded-2xl bg-secondary/60 p-3 text-sm text-muted-foreground">
+            –
+          </p>
         )}
       </section>
 
-      {/* --- Reputation (DISCRETE, non alarmante) — masquee en edition --- */}
-      {!editing && (
-        <section className="card-premium mt-4 rounded-3xl p-5">
-          <div className="flex items-center gap-2">
-            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-success/15 text-success">
-              <ShieldCheck className="h-5 w-5" />
-            </span>
-            <div className="min-w-0 flex-1">
-              <h3 className="font-display text-base font-semibold text-foreground">
-                {t.profile.reputationTitle}
-              </h3>
-              <p className="text-xs text-muted-foreground">
-                {t.profile.reputationSub}
-              </p>
-            </div>
-            <span className="inline-flex items-center gap-1 rounded-full bg-success/15 px-2.5 py-1 text-xs font-medium text-success">
-              <HeartHandshake className="h-3.5 w-3.5" />
-              {t.profile.reputationTrusted}
-            </span>
-          </div>
-
-          {/* Barre douce, sans chiffre anxiogene mis en avant */}
-          <div className="mt-4 h-2 w-full overflow-hidden rounded-full bg-secondary">
-            <div
-              className="h-full rounded-full bg-success transition-all duration-700"
-              style={{ width: `${STATIC.reputation}%` }}
-            />
-          </div>
-        </section>
+      {error && (
+        <p role="alert" className="mt-4 rounded-2xl bg-destructive/10 p-3 text-sm text-destructive">
+          {error}
+        </p>
       )}
 
-      {/* --- Barre d'actions edition : Enregistrer / Annuler --- */}
-      {editing ? (
+      {editing && (
         <div className="mt-6 mb-6 flex gap-3">
           <button
             type="button"
-            onClick={cancelEdit}
-            className="h-12 flex-1 rounded-2xl bg-secondary text-sm font-semibold text-foreground transition-colors active:bg-secondary/60"
+            onClick={() => setEditing(false)}
+            disabled={saving}
+            className="h-12 flex-1 rounded-2xl bg-secondary text-sm font-semibold text-foreground transition-colors active:bg-secondary/60 disabled:opacity-60"
           >
             {t.profile.cancelEdit}
           </button>
           <button
             type="button"
             onClick={saveEdit}
-            className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-2xl bg-coral text-sm font-semibold text-primary-foreground transition-transform active:scale-[0.98]"
+            disabled={saving}
+            className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-2xl bg-coral text-sm font-semibold text-primary-foreground transition-transform active:scale-[0.98] disabled:opacity-60"
           >
-            <Check className="h-4 w-4" />
+            {saving ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Check className="h-4 w-4" />
+            )}
             {t.profile.save}
           </button>
         </div>
-      ) : (
-        /* --- Signaler un abus (seulement hors edition) --- */
-        <button
-          type="button"
-          onClick={() => setReportOpen(true)}
-          className="mt-4 mb-6 flex items-center justify-center gap-2 rounded-2xl border border-border py-3.5 text-sm font-semibold text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
-        >
-          <Flag className="h-4 w-4" />
-          {t.profile.report}
-        </button>
       )}
 
-      {/* --- Toast "Profil mis a jour" --- */}
+      {!editing && <div className="mb-6" />}
+
       {savedToast && (
-        <div className="fixed inset-x-0 bottom-6 z-[70] flex justify-center px-6 motion-safe:animate-in motion-safe:slide-in-from-bottom-4">
+        <div
+          role="status"
+          className="fixed inset-x-0 bottom-6 z-[70] flex justify-center px-6 motion-safe:animate-in motion-safe:slide-in-from-bottom-4"
+        >
           <div className="inline-flex items-center gap-2 rounded-full bg-success px-5 py-3 text-sm font-semibold text-white shadow-lg">
             <CheckCircle2 className="h-5 w-5" />
             {t.profile.saved}
-          </div>
-        </div>
-      )}
-
-      {/* =================== MODALE : SIGNALER UN ABUS =================== */}
-      {reportOpen && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center p-6">
-          <button
-            type="button"
-            aria-label={t.profile.cancel}
-            onClick={() => !reportSent && setReportOpen(false)}
-            className="absolute inset-0 bg-black/50 backdrop-blur-sm motion-safe:animate-in motion-safe:fade-in"
-          />
-          <div className="relative w-full max-w-sm rounded-3xl bg-card p-6 text-center shadow-2xl motion-safe:animate-in motion-safe:zoom-in-95 motion-safe:duration-200">
-            {reportSent ? (
-              <>
-                <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-success/15 text-success">
-                  <CheckCircle2 className="h-8 w-8" />
-                </span>
-                <h2 className="mt-4 font-display text-xl font-semibold text-foreground">
-                  {t.profile.reportSent}
-                </h2>
-              </>
-            ) : (
-              <>
-                <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-coral/15 text-coral">
-                  <Flag className="h-8 w-8" />
-                </span>
-                <h2 className="mt-4 font-display text-xl font-semibold text-foreground">
-                  {t.profile.reportTitle}
-                </h2>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  {t.profile.reportMsg}
-                </p>
-                <div className="mt-6 flex gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setReportOpen(false)}
-                    className="h-12 flex-1 rounded-2xl bg-secondary text-sm font-semibold text-foreground transition-colors hover:bg-secondary/80"
-                  >
-                    {t.profile.cancel}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={submitReport}
-                    className="h-12 flex-1 rounded-2xl bg-coral text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90"
-                  >
-                    {t.profile.reportConfirm}
-                  </button>
-                </div>
-              </>
-            )}
           </div>
         </div>
       )}
@@ -390,42 +319,68 @@ export default function ProfilePage() {
   )
 }
 
-/* --- Petit label de champ --- */
-function FieldLabel({ children }: { children: React.ReactNode }) {
+function Stat({ value, label }: { value: number; label: string }) {
   return (
-    <label className="mb-1.5 block px-1 text-xs font-medium text-muted-foreground">
+    <div className="flex-1 rounded-2xl bg-secondary/60 p-3">
+      <p dir="ltr" className="font-display text-2xl font-semibold text-foreground">
+        {value}
+      </p>
+      <p className="text-xs text-muted-foreground">{label}</p>
+    </div>
+  )
+}
+
+function FieldLabel({
+  children,
+  htmlFor,
+}: {
+  children: React.ReactNode
+  htmlFor: string
+}) {
+  return (
+    <label
+      htmlFor={htmlFor}
+      className="mb-1.5 block px-1 text-xs font-medium text-muted-foreground"
+    >
       {children}
     </label>
   )
 }
 
-/* --- Champ texte custom (16px min pour eviter le zoom iOS) --- */
 function TextField({
+  id,
   value,
   onChange,
-  placeholder,
   type = 'text',
   dir,
+  inputMode,
+  maxLength,
+  autoComplete,
 }: {
+  id: string
   value: string
   onChange: (v: string) => void
-  placeholder?: string
   type?: string
   dir?: 'ltr' | 'rtl'
+  inputMode?: React.HTMLAttributes<HTMLInputElement>['inputMode']
+  maxLength?: number
+  autoComplete?: string
 }) {
   return (
     <input
+      id={id}
       type={type}
       dir={dir}
       value={value}
-      placeholder={placeholder}
+      inputMode={inputMode}
+      maxLength={maxLength}
+      autoComplete={autoComplete}
       onChange={(e) => onChange(e.target.value)}
       className="h-12 w-full rounded-xl border border-border bg-secondary/40 px-4 text-base text-foreground outline-none transition-colors focus:border-coral focus:bg-secondary/60"
     />
   )
 }
 
-/* Ligne d'info reutilisable (icone + label + valeur) */
 function InfoRow({
   icon,
   label,

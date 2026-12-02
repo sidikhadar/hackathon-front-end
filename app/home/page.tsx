@@ -1,20 +1,18 @@
 /* ============================================================================
    app/home/page.tsx — ACCUEIL APRES CONNEXION (ecran du bouton "AIDE")
    ----------------------------------------------------------------------------
-   Ecran central de l'app, atteint APRES une connexion/inscription reussie.
-   Contient :
-     - le logo officiel (agrandi) sans texte duplique
-     - le BOUTON SIGNATURE "AIDE" (halo pulsant) au centre -> ouvre la grille
-       des 6 types d'urgence
-     - un bandeau de reassurance (voisins actifs / temps de reponse)
-     - l'APPEL RAPIDE POLICE (117), disponible en permanence
-   Tous les textes s'adaptent a la langue choisie (FR / AR + RTL).
+   Donnees reelles :
+     - profil + compteurs (voisins actifs a 5 km, personnes aidees)
+     - alertes proches (badge de la cloche) et alerte en cours de l'utilisateur
+     - la position GPS est partagee au serveur pour recevoir les alertes proches
    ============================================================================ */
 
 'use client'
 
-import { useState } from 'react'
-import { ShieldCheck, Users } from 'lucide-react'
+import { useCallback, useState } from 'react'
+import Link from 'next/link'
+import useSWR from 'swr'
+import { HeartHandshake, Radio, Users } from 'lucide-react'
 import { AppShell } from '@/components/app-shell'
 import { BrandLogo } from '@/components/brand-logo'
 import { HelpButton } from '@/components/help-button'
@@ -22,22 +20,69 @@ import { EmergencySheet } from '@/components/emergency-sheet'
 import { PoliceQuickCall } from '@/components/police-quick-call'
 import { HomeHeader } from '@/components/home-header'
 import { useLanguage } from '@/lib/i18n'
+import { fetcher, post } from '@/lib/api-client'
+import { useWatchPosition, type GeoPoint } from '@/hooks/use-watch-position'
+import type { AlertSummary, ProfileWithStats } from '@/lib/api-types'
 
 export default function HomePage() {
-  const { t } = useLanguage() // textes traduits
-  const [sheetOpen, setSheetOpen] = useState(false) // feuille des urgences ouverte ?
+  const { t } = useLanguage()
+  const [sheetOpen, setSheetOpen] = useState(false)
+
+  const { data: me, mutate: refreshMe } = useSWR<ProfileWithStats>(
+    '/api/profile',
+    fetcher,
+    { refreshInterval: 60000 },
+  )
+  const { data: feed } = useSWR<{
+    alerts: AlertSummary[]
+    myActiveId: number | null
+  }>('/api/alerts', fetcher, { refreshInterval: 10000 })
+
+  const sharePosition = useCallback(
+    (p: GeoPoint) => {
+      post('/api/location', { lat: p.lat, lng: p.lng })
+        .then(() => refreshMe())
+        .catch(() => {})
+    },
+    [refreshMe],
+  )
+  useWatchPosition({
+    onSignificantMove: sharePosition,
+    minMeters: 100,
+    minIntervalMs: 60000,
+  })
+
+  const nearbyCount = feed?.alerts.filter((a) => !a.isMine).length ?? 0
+  const myActiveId = feed?.myActiveId ?? null
 
   return (
     <AppShell className="items-center">
-      {/* --- En-tete : menu + localisation + cloche (notifications) --- */}
-      <HomeHeader alertCount={4} />
+      <HomeHeader alertCount={nearbyCount} location={me?.neighborhood} />
 
-      {/* --- Logo agrandi (le nom est deja dans l'image) --- */}
       <header className="mt-4 flex w-full flex-col items-center">
         <BrandLogo size={190} priority />
       </header>
 
-      {/* --- Zone centrale : bouton d'urgence --- */}
+      {myActiveId !== null && (
+        <Link
+          href={`/alert/live?id=${myActiveId}`}
+          className="mt-2 flex w-full items-center gap-3 rounded-2xl bg-coral p-4 text-primary-foreground shadow-lg transition-transform active:scale-[0.98]"
+        >
+          <span className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/20">
+            <Radio className="h-5 w-5" />
+            <span className="absolute inset-0 rounded-full bg-white/30 motion-safe:animate-ping" />
+          </span>
+          <span className="min-w-0 flex-1 leading-tight">
+            <span className="block text-sm font-semibold">
+              {t.realtime.ongoingTitle}
+            </span>
+            <span className="block text-xs opacity-90">
+              {t.realtime.ongoingCta}
+            </span>
+          </span>
+        </Link>
+      )}
+
       <div className="flex flex-1 flex-col items-center justify-center py-6">
         <HelpButton onClick={() => setSheetOpen(true)} />
 
@@ -46,38 +91,58 @@ export default function HomePage() {
         </p>
       </div>
 
-      {/* --- Bandeau de reassurance (2 indicateurs) --- */}
       <div className="grid w-full grid-cols-2 gap-3">
-        <div className="card-premium flex items-center gap-3 p-3.5">
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-success/15 text-success">
-            <Users className="h-5 w-5" />
-          </span>
-          <div className="leading-tight">
-            <p className="font-display text-lg font-semibold text-foreground">24</p>
-            <p className="text-xs text-muted-foreground">{t.home.neighbors}</p>
-          </div>
-        </div>
-        <div className="card-premium flex items-center gap-3 p-3.5">
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-coral/15 text-coral">
-            <ShieldCheck className="h-5 w-5" />
-          </span>
-          <div className="leading-tight">
-            {/* dir=ltr : "< 2 min" garde le bon sens meme en arabe */}
-            <p dir="ltr" className="font-display text-lg font-semibold text-foreground">
-              &lt; 2 min
-            </p>
-            <p className="text-xs text-muted-foreground">{t.home.responseTime}</p>
-          </div>
-        </div>
+        <StatCard
+          icon={<Users className="h-5 w-5" />}
+          tone="success"
+          value={me?.stats.neighborsNearby}
+          label={t.home.neighbors}
+        />
+        <StatCard
+          icon={<HeartHandshake className="h-5 w-5" />}
+          tone="coral"
+          value={me?.stats.helped}
+          label={t.profile.statHelped}
+        />
       </div>
 
-      {/* --- Appel rapide POLICE (permanent, un clic) --- */}
       <div className="mt-3 w-full">
         <PoliceQuickCall />
       </div>
 
-      {/* --- Feuille des 6 types d'urgence (modale du bas) --- */}
       <EmergencySheet open={sheetOpen} onClose={() => setSheetOpen(false)} />
     </AppShell>
+  )
+}
+
+function StatCard({
+  icon,
+  tone,
+  value,
+  label,
+}: {
+  icon: React.ReactNode
+  tone: 'success' | 'coral'
+  value: number | undefined
+  label: string
+}) {
+  return (
+    <div className="card-premium flex items-center gap-3 p-3.5">
+      <span
+        className={
+          tone === 'success'
+            ? 'flex h-10 w-10 items-center justify-center rounded-xl bg-success/15 text-success'
+            : 'flex h-10 w-10 items-center justify-center rounded-xl bg-coral/15 text-coral'
+        }
+      >
+        {icon}
+      </span>
+      <div className="min-w-0 leading-tight">
+        <p dir="ltr" className="font-display text-lg font-semibold text-foreground">
+          {value ?? '–'}
+        </p>
+        <p className="truncate text-xs text-muted-foreground">{label}</p>
+      </div>
+    </div>
   )
 }

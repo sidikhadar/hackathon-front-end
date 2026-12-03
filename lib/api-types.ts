@@ -34,6 +34,9 @@ export type Responder = {
 export type AlertDetail = AlertSummary & {
   /** Visible par la victime elle-meme et par les voisins qui ont repondu */
   victimPhone: string | null
+  /** Contact d'urgence de la victime, memes regles de visibilite */
+  victimEmergencyName: string | null
+  victimEmergencyPhone: string | null
   /** La victime voit tous les aidants, un aidant ne voit que lui-meme */
   responders: Responder[]
 }

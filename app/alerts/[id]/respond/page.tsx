@@ -36,6 +36,34 @@ const LiveMap = dynamic(() => import('@/components/live-map'), {
   loading: () => <div className="h-full w-full animate-pulse bg-secondary" />,
 })
 
+function EmergencyContactLink({
+  phone,
+  name,
+  label,
+}: {
+  phone: string
+  name: string | null
+  label: string
+}) {
+  return (
+    <a
+      href={`tel:${phone}`}
+      className="flex min-h-14 w-full items-center gap-3 rounded-2xl border border-border bg-card px-4 py-2.5 text-start transition-colors hover:bg-accent"
+    >
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-success/15 text-success">
+        <Users className="h-4 w-4" />
+      </span>
+      <span className="flex min-w-0 flex-col">
+        <span className="text-base font-semibold text-foreground">{label}</span>
+        <span dir="ltr" className="truncate text-sm text-muted-foreground">
+          {name ? `${name} · ${phone}` : phone}
+        </span>
+      </span>
+      <Phone className="ms-auto h-5 w-5 shrink-0 text-success" />
+    </a>
+  )
+}
+
 export default function RespondPage({
   params,
 }: {
@@ -137,6 +165,15 @@ export default function RespondPage({
               {t.responder.callVictim}
             </a>
           )}
+          {live && alert.victimEmergencyPhone && (
+            <div className="mt-3 w-full max-w-xs">
+              <EmergencyContactLink
+                phone={alert.victimEmergencyPhone}
+                name={alert.victimEmergencyName}
+                label={t.responder.callEmergencyContact}
+              />
+            </div>
+          )}
           <Button
             onClick={() => router.push('/home')}
             className="mt-4 h-12 rounded-2xl bg-coral px-6 text-primary-foreground hover:bg-coral/90"
@@ -218,6 +255,13 @@ export default function RespondPage({
             <Phone className="h-5 w-5 text-coral" />
             {t.responder.callVictim}
           </a>
+        )}
+        {alert.victimEmergencyPhone && (
+          <EmergencyContactLink
+            phone={alert.victimEmergencyPhone}
+            name={alert.victimEmergencyName}
+            label={t.responder.callEmergencyContact}
+          />
         )}
         <Button
           size="lg"

@@ -41,6 +41,23 @@ export const profileSchema = z
   })
   .strict()
 
+export const createProfileSchema = profileSchema
+  .extend({ verificationToken: z.string().min(20).max(100) })
+  .strict()
+
+const mauritanianPhone = z.string().trim().regex(/^\+222\d{8}$/)
+
+export const otpSendSchema = z
+  .object({
+    phone: mauritanianPhone,
+    language: z.enum(['fr', 'ar']).optional().default('fr'),
+  })
+  .strict()
+
+export const otpVerifySchema = z
+  .object({ phone: mauritanianPhone, code: z.string().regex(/^\d{6}$/) })
+  .strict()
+
 export const profileUpdateSchema = z
   .object({
     name: cleanText(60).pipe(z.string().min(2)).optional(),

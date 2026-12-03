@@ -7,7 +7,7 @@
 
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import {
@@ -17,6 +17,7 @@ import {
   Loader2,
   Lock,
   MapPin,
+  MessageSquare,
   Phone,
   User,
   UserPlus,
@@ -25,6 +26,7 @@ import {
 import { AppShell } from '@/components/app-shell'
 import { AuthTopBar } from '@/components/auth-topbar'
 import { Field } from '@/components/field'
+import { OtpInput } from '@/components/otp-input'
 import { PoliceQuickCall } from '@/components/police-quick-call'
 import { Button } from '@/components/ui/button'
 import { authClient } from '@/lib/auth-client'
@@ -32,11 +34,21 @@ import { ApiError, post, toMauritanianPhone } from '@/lib/api-client'
 import { phoneToEmail } from '@/lib/phone'
 import { useLanguage } from '@/lib/i18n'
 
+const RESEND_SECONDS = 60
+
 export default function RegisterPage() {
   const router = useRouter()
-  const { t } = useLanguage()
+  const { t, lang } = useLanguage()
 
-  const [step, setStep] = useState<'form' | 'success'>('form')
+  const [step, setStep] = useState<'form' | 'code' | 'success'>('form')
+  const [code, setCode] = useState('')
+  const [resendIn, setResendIn] = useState(0)
+
+  useEffect(() => {
+    if (resendIn <= 0) return
+    const id = setTimeout(() => setResendIn((s) => s - 1), 1000)
+    return () => clearTimeout(id)
+  }, [resendIn])
   const [form, setForm] = useState({
     name: '',
     phone: '',
@@ -51,6 +63,36 @@ export default function RegisterPage() {
   const update =
     (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) =>
       setForm((f) => ({ ...f, [key]: e.target.value }))
+
+  function apiErrorMessage(err: unknown) {
+    if (!(err instanceof ApiError)) return t.errors.generic
+    switch (err.code) {
+      case 'network':
+        return t.errors.network
+      case 'phone_taken':
+        return t.errors.phoneTaken
+      case 'too_many':
+        return t.errors.tooMany
+      case 'invalid_phone':
+      case 'invalid_input':
+        return t.errors.invalidPhone
+      case 'code_invalid':
+        return t.errors.codeInvalid
+      case 'code_expired':
+      case 'phone_not_verified':
+        return t.errors.codeExpired
+      case 'sms_unavailable':
+        return t.errors.smsUnavailable
+      default:
+        return t.errors.generic
+    }
+  }
+
+  async function sendSms(phone: string) {
+    await post('/api/otp/send', { phone, language: lang })
+    setCode('')
+    setResendIn(RESEND_SECONDS)
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -72,6 +114,44 @@ export default function RegisterPage() {
 
     setLoading(true)
     try {
+      await sendSms(phone)
+      setStep('code')
+    } catch (err) {
+      setError(apiErrorMessage(err))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function handleResend() {
+    const phone = toMauritanianPhone(form.phone)
+    if (!phone || loading || resendIn > 0) return
+    setError(null)
+    setLoading(true)
+    try {
+      await sendSms(phone)
+    } catch (err) {
+      setError(apiErrorMessage(err))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function handleVerify(e: React.FormEvent) {
+    e.preventDefault()
+    const phone = toMauritanianPhone(form.phone)
+    const emergencyPhone = form.emergencyPhone
+      ? toMauritanianPhone(form.emergencyPhone)
+      : ''
+    if (loading || !phone || emergencyPhone === null || code.length !== 6) return
+    setError(null)
+    setLoading(true)
+    try {
+      const { token } = await post<{ token: string }>('/api/otp/verify', {
+        phone,
+        code,
+      })
+
       const { error: authError } = await authClient.signUp.email({
         name: form.name.trim(),
         email: phoneToEmail(phone),
@@ -94,14 +174,11 @@ export default function RegisterPage() {
         neighborhood: form.neighborhood,
         emergencyName: form.emergencyName,
         emergencyPhone,
+        verificationToken: token,
       })
       setStep('success')
     } catch (err) {
-      setError(
-        err instanceof ApiError && err.code === 'network'
-          ? t.errors.network
-          : t.errors.generic,
-      )
+      setError(apiErrorMessage(err))
     } finally {
       setLoading(false)
     }
@@ -247,6 +324,73 @@ export default function RegisterPage() {
                   {t.common.login}
                 </Link>
               </p>
+            </div>
+          </form>
+        </>
+      ) : step === 'code' ? (
+        <>
+          <header className="mt-6">
+            <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-coral/15 text-coral">
+              <MessageSquare className="h-6 w-6" aria-hidden="true" />
+            </span>
+            <h1 className="mt-4 text-balance font-display text-3xl font-semibold text-foreground">
+              {t.register.titleOtp}
+            </h1>
+            <p className="mt-2 text-pretty text-sm leading-relaxed text-muted-foreground">
+              {t.register.subtitleOtp}{' '}
+              <span dir="ltr" className="font-semibold text-foreground">
+                {toMauritanianPhone(form.phone)}
+              </span>
+            </p>
+          </header>
+
+          <form onSubmit={handleVerify} noValidate className="mt-8 flex flex-1 flex-col gap-5">
+            <div dir="ltr">
+              <OtpInput value={code} onChange={setCode} />
+            </div>
+
+            <button
+              type="button"
+              onClick={handleResend}
+              disabled={loading || resendIn > 0}
+              className="min-h-11 self-center text-sm font-semibold text-coral underline-offset-4 hover:underline disabled:text-muted-foreground disabled:no-underline"
+            >
+              {resendIn > 0 ? `${t.login.resendIn} ${resendIn} s` : t.login.resend}
+            </button>
+
+            {error && (
+              <p
+                role="alert"
+                className="flex items-start gap-2 rounded-2xl border border-destructive/40 bg-destructive/10 p-3 text-sm text-foreground"
+              >
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" aria-hidden="true" />
+                {error}
+              </p>
+            )}
+
+            <div className="mt-auto flex flex-col gap-3 pt-2">
+              <Button
+                type="submit"
+                size="lg"
+                disabled={loading || code.length !== 6}
+                aria-busy={loading}
+                className="h-14 rounded-2xl bg-coral text-base font-semibold text-primary-foreground hover:bg-coral/90 disabled:opacity-60"
+              >
+                {loading && <Loader2 className="mr-1 h-5 w-5 animate-spin" aria-hidden="true" />}
+                {t.register.verify}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="lg"
+                onClick={() => {
+                  setError(null)
+                  setStep('form')
+                }}
+                className="h-12 rounded-2xl text-sm text-muted-foreground"
+              >
+                {t.common.back}
+              </Button>
             </div>
           </form>
         </>

@@ -51,6 +51,9 @@ const TRANSLATIONS = {
       network: 'Connexion impossible. Vérifiez internet et réessayez.',
       generic: 'Une erreur est survenue. Réessayez.',
       tooMany: 'Trop de tentatives. Patientez une minute.',
+      codeInvalid: 'Code incorrect. Vérifiez le SMS et réessayez.',
+      codeExpired: 'Code expiré ou trop d’essais. Demandez un nouveau code.',
+      smsUnavailable: 'Envoi du SMS impossible pour le moment. Réessayez plus tard.',
       forgotInfo:
         'Pour réinitialiser votre mot de passe, contactez le support depuis Paramètres > Aide.',
       locationDenied:
@@ -385,6 +388,9 @@ const TRANSLATIONS = {
       network: 'تعذّر الاتصال. تحقق من الإنترنت وأعد المحاولة.',
       generic: 'حدث خطأ. أعد المحاولة.',
       tooMany: 'محاولات كثيرة. انتظر دقيقة.',
+      codeInvalid: 'رمز غير صحيح. تحقق من الرسالة وأعد المحاولة.',
+      codeExpired: 'انتهت صلاحية الرمز أو نفدت المحاولات. اطلب رمزًا جديدًا.',
+      smsUnavailable: 'تعذّر إرسال الرسالة حاليًا. أعد المحاولة لاحقًا.',
       forgotInfo: 'لإعادة تعيين كلمة المرور، تواصل مع الدعم من الإعدادات > المساعدة.',
       locationDenied: 'الموقع غير متاح. اسمح بتحديد الموقع ليجدك جيرانك.',
       alertFailed: 'تعذّر إرسال التنبيه. أعد المحاولة أو اتصل بالشرطة.',

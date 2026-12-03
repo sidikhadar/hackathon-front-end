@@ -399,6 +399,11 @@ const TRANSLATIONS = {
       away: 'à',
       cancel: "Annuler l'alerte",
       resolved: 'Je suis en sécurité',
+      confirmTitle: 'Vous êtes vraiment en sécurité ?',
+      confirmText:
+        "L'alerte sera clôturée pour tous les voisins. Confirmez seulement si le danger est passé.",
+      confirmYes: 'Oui, je suis en sécurité',
+      confirmNo: "Non, j'ai encore besoin d'aide",
     },
   },
 
@@ -756,6 +761,11 @@ const TRANSLATIONS = {
       away: 'على بعد',
       cancel: 'إلغاء التنبيه',
       resolved: 'أنا في أمان',
+      confirmTitle: 'هل أنت حقاً في أمان؟',
+      confirmText:
+        'سيتم إغلاق التنبيه لجميع الجيران. أكّد فقط إذا زال الخطر.',
+      confirmYes: 'نعم، أنا في أمان',
+      confirmNo: 'لا، ما زلت بحاجة للمساعدة',
     },
   },
 } as const

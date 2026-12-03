@@ -27,6 +27,17 @@ export async function assertPhoneAvailable(phone: string) {
   if (taken || usedInProfile) throw new HttpError(409, 'phone_taken')
 }
 
+/** Compte existant pour ce numero (reinitialisation du mot de passe). */
+export async function findUserIdByPhone(phone: string) {
+  const [found] = await db
+    .select({ id: user.id })
+    .from(user)
+    .where(eq(user.email, phoneToEmail(phone)))
+    .limit(1)
+  if (!found) throw new HttpError(404, 'phone_unknown')
+  return found.id
+}
+
 /** Bloque un nouvel envoi vers le meme numero pendant 60 secondes. */
 export async function startCooldown(phone: string) {
   const now = new Date()

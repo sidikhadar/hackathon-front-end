@@ -10,7 +10,7 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { AlertCircle, Info, Loader2, Lock, Phone, ShieldCheck } from 'lucide-react'
+import { AlertCircle, Loader2, Lock, Phone, ShieldCheck } from 'lucide-react'
 import { AppShell } from '@/components/app-shell'
 import { AuthTopBar } from '@/components/auth-topbar'
 import { Field } from '@/components/field'
@@ -28,7 +28,6 @@ export default function LoginPage() {
   const [password, setPassword] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [showForgot, setShowForgot] = useState(false)
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -103,20 +102,12 @@ export default function LoginPage() {
               maxLength={128}
               required
             />
-            <button
-              type="button"
-              onClick={() => setShowForgot((v) => !v)}
-              aria-expanded={showForgot}
+            <Link
+              href="/forgot-password"
               className="flex min-h-11 items-center self-end text-sm font-medium text-coral underline-offset-4 hover:underline"
             >
               {t.login.forgot}
-            </button>
-            {showForgot && (
-              <p className="flex items-start gap-2 rounded-2xl bg-secondary/60 p-3 text-sm text-muted-foreground">
-                <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                {t.errors.forgotInfo}
-              </p>
-            )}
+            </Link>
           </div>
 
           {error && (

@@ -64,6 +64,10 @@ export const otpVerifySchema = z
   })
   .strict()
 
+export const passwordResetSchema = otpVerifySchema
+  .extend({ password: z.string().min(8).max(128) })
+  .strict()
+
 export const profileUpdateSchema = z
   .object({
     name: cleanText(60).pipe(z.string().min(2)).optional(),

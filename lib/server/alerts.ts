@@ -164,10 +164,7 @@ export async function getAlertDetail(
   alertId: number,
   viewerId: string,
 ): Promise<AlertDetail> {
-  const row = await loadAlert(alertId)
-  const isOwner = row.userId === viewerId
-
-  const responseRows = await db
+  const responsesQuery = db
     .select({
       userId: alertResponse.userId,
       status: alertResponse.status,
@@ -183,11 +180,17 @@ export async function getAlertDetail(
     .where(eq(alertResponse.alertId, alertId))
     .orderBy(alertResponse.createdAt)
 
+  const [row, responseRows, viewerPos] = await Promise.all([
+    loadAlert(alertId),
+    responsesQuery,
+    getUserPosition(viewerId),
+  ])
+  const isOwner = row.userId === viewerId
+
   const mine = responseRows.find((r) => r.userId === viewerId)
   // Un tiers ne peut consulter qu'une alerte active ; l'historique reste prive.
   if (!isOwner && !mine && !isLive(row)) throw new HttpError(404, 'not_found')
 
-  const viewerPos = await getUserPosition(viewerId)
   const summary = toSummary(
     row,
     viewerId,
@@ -218,15 +221,29 @@ export async function getAlertDetail(
   })
 
   let victimPhone: string | null = null
+  let victimEmergencyName: string | null = null
+  let victimEmergencyPhone: string | null = null
   if (isOwner || (mine && live)) {
     const [p] = await db
-      .select({ phone: profile.phone })
+      .select({
+        phone: profile.phone,
+        emergencyName: profile.emergencyName,
+        emergencyPhone: profile.emergencyPhone,
+      })
       .from(profile)
       .where(eq(profile.userId, row.userId))
     victimPhone = p?.phone ?? null
+    victimEmergencyName = p?.emergencyName || null
+    victimEmergencyPhone = p?.emergencyPhone || null
   }
 
-  return { ...summary, victimPhone, responders }
+  return {
+    ...summary,
+    victimPhone,
+    victimEmergencyName,
+    victimEmergencyPhone,
+    responders,
+  }
 }
 
 /** Alerte active de l'utilisateur (une seule a la fois). */

@@ -25,6 +25,7 @@ export function useWatchPosition({
   const [position, setPosition] = useState<GeoPoint | null>(null)
   const [state, setState] = useState<GeoState>('pending')
   const [attempt, setAttempt] = useState(0)
+  const [highAccuracy, setHighAccuracy] = useState(true)
   const last = useRef<{ p: GeoPoint; t: number } | null>(null)
   const callback = useRef(onSignificantMove)
   callback.current = onSignificantMove
@@ -57,12 +58,28 @@ export function useWatchPosition({
         }
       },
       (err) => {
-        setState(err.code === err.PERMISSION_DENIED ? 'denied' : 'unavailable')
+        if (err.code === err.PERMISSION_DENIED) {
+          setState('denied')
+          return
+        }
+        // Indoors the precise GPS often times out; fall back to Wi-Fi/cell positioning.
+        if (highAccuracy) {
+          setHighAccuracy(false)
+          return
+        }
+        setState('unavailable')
       },
-      { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 },
+      { enableHighAccuracy: highAccuracy, maximumAge: 5000, timeout: 15000 },
     )
     return () => navigator.geolocation.clearWatch(id)
-  }, [enabled, minMeters, minIntervalMs, attempt])
+  }, [enabled, minMeters, minIntervalMs, attempt, highAccuracy])
 
-  return { position, state, retry: () => setAttempt((n) => n + 1) }
+  return {
+    position,
+    state,
+    retry: () => {
+      setHighAccuracy(true)
+      setAttempt((n) => n + 1)
+    },
+  }
 }

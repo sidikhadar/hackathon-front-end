@@ -36,6 +36,49 @@ const LiveMap = dynamic(() => import('@/components/live-map'), {
   loading: () => <div className="h-full w-full animate-pulse bg-secondary" />,
 })
 
+function CallLink({
+  phone,
+  name,
+  label,
+  tone,
+}: {
+  phone: string
+  name?: string | null
+  label: string
+  tone: 'victim' | 'contact'
+}) {
+  const Icon = tone === 'victim' ? Phone : Users
+  const badge =
+    tone === 'victim' ? 'bg-coral/15 text-coral' : 'bg-success/15 text-success'
+  return (
+    <a
+      href={`tel:${phone}`}
+      className="flex min-h-16 w-full items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3 text-start transition-colors hover:bg-accent"
+    >
+      <span
+        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${badge}`}
+      >
+        <Icon className="h-5 w-5" />
+      </span>
+      <span className="flex min-w-0 flex-col">
+        <span className="text-base font-semibold text-foreground">{label}</span>
+        {name && (
+          <span className="truncate text-sm text-muted-foreground">{name}</span>
+        )}
+        <span
+          dir="ltr"
+          className="text-start font-mono text-sm tracking-wide text-foreground/80"
+        >
+          {phone}
+        </span>
+      </span>
+      <Phone
+        className={`ms-auto h-5 w-5 shrink-0 ${tone === 'victim' ? 'text-coral' : 'text-success'}`}
+      />
+    </a>
+  )
+}
+
 export default function RespondPage({
   params,
 }: {
@@ -58,7 +101,7 @@ export default function RespondPage({
   const live = alert?.status === 'active'
   const arrived = alert?.myResponse === 'arrived'
 
-  const { position, state } = useWatchPosition({
+  const { position, state, retry } = useWatchPosition({
     enabled: live && !arrived,
     onSignificantMove: (p) => {
       post(`/api/alerts/${id}/respond`, { lat: p.lat, lng: p.lng }).catch(
@@ -128,15 +171,25 @@ export default function RespondPage({
           <p className="mt-2 max-w-xs text-pretty text-sm leading-relaxed text-muted-foreground">
             {live ? t.responder.arrivedMsg : t.realtime.closedSub}
           </p>
-          {live && alert.victimPhone && (
-            <a
-              href={`tel:${alert.victimPhone}`}
-              className="mt-6 inline-flex h-12 items-center gap-2 rounded-2xl border border-border bg-card px-5 text-sm font-semibold text-foreground"
-            >
-              <Phone className="h-4 w-4 text-coral" />
-              {t.responder.callVictim}
-            </a>
-          )}
+        {live && (alert.victimPhone || alert.victimEmergencyPhone) && (
+          <div className="mt-6 flex w-full max-w-xs flex-col gap-2.5">
+            {alert.victimPhone && (
+              <CallLink
+                tone="victim"
+                phone={alert.victimPhone}
+                label={t.responder.callVictim}
+              />
+            )}
+            {alert.victimEmergencyPhone && (
+              <CallLink
+                tone="contact"
+                phone={alert.victimEmergencyPhone}
+                name={alert.victimEmergencyName}
+                label={t.responder.callEmergencyContact}
+              />
+            )}
+          </div>
+        )}
           <Button
             onClick={() => router.push('/home')}
             className="mt-4 h-12 rounded-2xl bg-coral px-6 text-primary-foreground hover:bg-coral/90"
@@ -165,9 +218,18 @@ export default function RespondPage({
           <LiveMap victim={victim} you={position} />
           {victim && <ExternalNavLinks lat={victim.lat} lng={victim.lng} />}
         {state !== 'ok' && state !== 'pending' && (
-          <div className="absolute inset-x-3 bottom-3 z-[500] flex items-center gap-2 rounded-2xl bg-card/95 px-3 py-2 text-xs font-medium text-foreground shadow-lg">
-            <MapPinOff className="h-4 w-4 shrink-0 text-coral" />
-            {t.realtime.gpsOff}
+          <div className="absolute inset-x-3 bottom-3 z-[500] flex flex-col gap-1 rounded-2xl bg-card/95 px-3 py-2 text-xs font-medium text-foreground shadow-lg">
+            <span className="flex items-center gap-2">
+              <MapPinOff className="h-4 w-4 shrink-0 text-coral" />
+              {t.realtime.gpsOff}
+            </span>
+            <button
+              type="button"
+              onClick={retry}
+              className="min-h-11 self-start text-sm font-semibold text-coral"
+            >
+              {t.realtime.retryLocation}
+            </button>
           </div>
         )}
       </div>
@@ -201,14 +263,20 @@ export default function RespondPage({
       )}
 
       <div className="mt-auto flex flex-col gap-2.5 pt-6">
-        {alert.victimPhone && (
-          <a
-            href={`tel:${alert.victimPhone}`}
-            className="inline-flex h-14 w-full items-center justify-center gap-2 rounded-2xl border border-border bg-card text-base font-semibold text-foreground transition-colors hover:bg-accent"
-          >
-            <Phone className="h-5 w-5 text-coral" />
-            {t.responder.callVictim}
-          </a>
+          {alert.victimPhone && (
+            <CallLink
+              tone="victim"
+              phone={alert.victimPhone}
+              label={t.responder.callVictim}
+            />
+          )}
+          {alert.victimEmergencyPhone && (
+            <CallLink
+              tone="contact"
+            phone={alert.victimEmergencyPhone}
+            name={alert.victimEmergencyName}
+            label={t.responder.callEmergencyContact}
+          />
         )}
         <Button
           size="lg"

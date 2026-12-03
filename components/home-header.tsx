@@ -16,7 +16,6 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import {
-  Bell,
   ChevronLeft,
   ChevronRight,
   History,
@@ -33,13 +32,7 @@ import { useLanguage } from '@/lib/i18n'
 import { signOut } from '@/lib/auth-client'
 import { cn } from '@/lib/utils'
 
-export function HomeHeader({
-  alertCount = 0,
-  location,
-}: {
-  alertCount?: number
-  location?: string
-}) {
+export function HomeHeader({ location }: { location?: string }) {
   const router = useRouter()
   const { t, dir } = useLanguage()
   const [menuOpen, setMenuOpen] = useState(false) // tiroir lateral ouvert ?
@@ -108,23 +101,8 @@ export function HomeHeader({
           </span>
         </div>
 
-        {/* Cloche de notifications -> alertes des voisins */}
-        <button
-          type="button"
-          onClick={() => router.push('/alerts')}
-          aria-label={t.home.notifications}
-          className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-border bg-card/70 text-foreground transition-colors hover:bg-secondary active:scale-95"
-        >
-          <Bell className="h-5 w-5" />
-          {alertCount > 0 && (
-            <span
-              dir="ltr"
-              className="absolute -top-1 end-0 flex h-5 min-w-5 items-center justify-center rounded-full bg-coral px-1 text-[11px] font-bold text-primary-foreground ring-2 ring-background"
-            >
-              {alertCount}
-            </span>
-          )}
-        </button>
+        {/* Espace reserve (garde la localisation centree ; la cloche reviendra plus tard) */}
+        <span aria-hidden className="h-11 w-11 shrink-0" />
       </header>
 
       {/* =================== TIROIR LATERAL =================== */}

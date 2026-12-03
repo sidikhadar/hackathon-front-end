@@ -15,7 +15,7 @@ import useSWR from 'swr'
 import { HeartHandshake, Radio, Users } from 'lucide-react'
 import { AppShell } from '@/components/app-shell'
 import { BrandLogo } from '@/components/brand-logo'
-import { HelpButton } from '@/components/help-button'
+import { HomeActions } from '@/components/home-actions'
 import { EmergencySheet } from '@/components/emergency-sheet'
 import { PoliceQuickCall } from '@/components/police-quick-call'
 import { HomeHeader } from '@/components/home-header'
@@ -57,7 +57,7 @@ export default function HomePage() {
 
   return (
     <AppShell className="items-center">
-      <HomeHeader alertCount={nearbyCount} location={me?.neighborhood} />
+      <HomeHeader location={me?.neighborhood} />
 
       <header className="mt-4 flex w-full flex-col items-center">
         <BrandLogo size={190} priority />
@@ -83,10 +83,13 @@ export default function HomePage() {
         </Link>
       )}
 
-      <div className="flex flex-1 flex-col items-center justify-center py-6">
-        <HelpButton onClick={() => setSheetOpen(true)} />
+      <div className="flex w-full flex-1 flex-col items-center justify-center gap-5 py-6">
+        <HomeActions
+          onAlert={() => setSheetOpen(true)}
+          nearbyCount={nearbyCount}
+        />
 
-        <p className="mt-8 max-w-[17rem] text-balance text-center text-sm leading-relaxed text-muted-foreground">
+        <p className="max-w-[17rem] text-balance text-center text-sm leading-relaxed text-muted-foreground">
           {t.home.instruction}
         </p>
       </div>

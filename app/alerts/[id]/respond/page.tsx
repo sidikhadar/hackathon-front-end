@@ -36,30 +36,45 @@ const LiveMap = dynamic(() => import('@/components/live-map'), {
   loading: () => <div className="h-full w-full animate-pulse bg-secondary" />,
 })
 
-function EmergencyContactLink({
+function CallLink({
   phone,
   name,
   label,
+  tone,
 }: {
   phone: string
-  name: string | null
+  name?: string | null
   label: string
+  tone: 'victim' | 'contact'
 }) {
+  const Icon = tone === 'victim' ? Phone : Users
+  const badge =
+    tone === 'victim' ? 'bg-coral/15 text-coral' : 'bg-success/15 text-success'
   return (
     <a
       href={`tel:${phone}`}
-      className="flex min-h-14 w-full items-center gap-3 rounded-2xl border border-border bg-card px-4 py-2.5 text-start transition-colors hover:bg-accent"
+      className="flex min-h-16 w-full items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3 text-start transition-colors hover:bg-accent"
     >
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-success/15 text-success">
-        <Users className="h-4 w-4" />
+      <span
+        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${badge}`}
+      >
+        <Icon className="h-5 w-5" />
       </span>
       <span className="flex min-w-0 flex-col">
         <span className="text-base font-semibold text-foreground">{label}</span>
-        <span dir="ltr" className="truncate text-sm text-muted-foreground">
-          {name ? `${name} · ${phone}` : phone}
+        {name && (
+          <span className="truncate text-sm text-muted-foreground">{name}</span>
+        )}
+        <span
+          dir="ltr"
+          className="text-start font-mono text-sm tracking-wide text-foreground/80"
+        >
+          {phone}
         </span>
       </span>
-      <Phone className="ms-auto h-5 w-5 shrink-0 text-success" />
+      <Phone
+        className={`ms-auto h-5 w-5 shrink-0 ${tone === 'victim' ? 'text-coral' : 'text-success'}`}
+      />
     </a>
   )
 }
@@ -156,24 +171,25 @@ export default function RespondPage({
           <p className="mt-2 max-w-xs text-pretty text-sm leading-relaxed text-muted-foreground">
             {live ? t.responder.arrivedMsg : t.realtime.closedSub}
           </p>
-          {live && alert.victimPhone && (
-            <a
-              href={`tel:${alert.victimPhone}`}
-              className="mt-6 inline-flex h-12 items-center gap-2 rounded-2xl border border-border bg-card px-5 text-sm font-semibold text-foreground"
-            >
-              <Phone className="h-4 w-4 text-coral" />
-              {t.responder.callVictim}
-            </a>
-          )}
-          {live && alert.victimEmergencyPhone && (
-            <div className="mt-3 w-full max-w-xs">
-              <EmergencyContactLink
+        {live && (alert.victimPhone || alert.victimEmergencyPhone) && (
+          <div className="mt-6 flex w-full max-w-xs flex-col gap-2.5">
+            {alert.victimPhone && (
+              <CallLink
+                tone="victim"
+                phone={alert.victimPhone}
+                label={t.responder.callVictim}
+              />
+            )}
+            {alert.victimEmergencyPhone && (
+              <CallLink
+                tone="contact"
                 phone={alert.victimEmergencyPhone}
                 name={alert.victimEmergencyName}
                 label={t.responder.callEmergencyContact}
               />
-            </div>
-          )}
+            )}
+          </div>
+        )}
           <Button
             onClick={() => router.push('/home')}
             className="mt-4 h-12 rounded-2xl bg-coral px-6 text-primary-foreground hover:bg-coral/90"
@@ -247,17 +263,16 @@ export default function RespondPage({
       )}
 
       <div className="mt-auto flex flex-col gap-2.5 pt-6">
-        {alert.victimPhone && (
-          <a
-            href={`tel:${alert.victimPhone}`}
-            className="inline-flex h-14 w-full items-center justify-center gap-2 rounded-2xl border border-border bg-card text-base font-semibold text-foreground transition-colors hover:bg-accent"
-          >
-            <Phone className="h-5 w-5 text-coral" />
-            {t.responder.callVictim}
-          </a>
-        )}
-        {alert.victimEmergencyPhone && (
-          <EmergencyContactLink
+          {alert.victimPhone && (
+            <CallLink
+              tone="victim"
+              phone={alert.victimPhone}
+              label={t.responder.callVictim}
+            />
+          )}
+          {alert.victimEmergencyPhone && (
+            <CallLink
+              tone="contact"
             phone={alert.victimEmergencyPhone}
             name={alert.victimEmergencyName}
             label={t.responder.callEmergencyContact}

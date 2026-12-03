@@ -56,8 +56,8 @@ export async function deleteSubscription(userId: string, endpoint: string) {
     )
 }
 
-/** Paliers de recherche : on elargit tant qu'il n'y a pas assez de voisins joignables. */
-const REACH_STEPS_M = [350, 1000, 3000, 5000, 10_000, 25_000, 50_000, 100_000, 250_000, 500_000, 1_000_000]
+/** Paliers de +350 m, limites au quartier (max 2,1 km) : l'alerte reste entre voisins. */
+const REACH_STEPS_M = [350, 700, 1050, 1400, 1750, 2100]
 const MIN_REACHABLE = 3
 
 type Sub = typeof pushSubscription.$inferSelect
@@ -106,7 +106,7 @@ export async function sendTestPush(userId: string) {
 
 /**
  * Envoie l'alerte aux voisins les plus proches : on commence a 350 m et on
- * elargit le rayon jusqu'a trouver assez de voisins joignables (max 1000 km).
+ * elargit de 350 m en 350 m jusqu'a trouver assez de voisins (max 2,1 km).
  */
 export async function notifyNeighbors(params: {
   alertId: number

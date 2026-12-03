@@ -58,7 +58,7 @@ export default function RespondPage({
   const live = alert?.status === 'active'
   const arrived = alert?.myResponse === 'arrived'
 
-  const { position, state } = useWatchPosition({
+  const { position, state, retry } = useWatchPosition({
     enabled: live && !arrived,
     onSignificantMove: (p) => {
       post(`/api/alerts/${id}/respond`, { lat: p.lat, lng: p.lng }).catch(
@@ -165,9 +165,18 @@ export default function RespondPage({
           <LiveMap victim={victim} you={position} />
           {victim && <ExternalNavLinks lat={victim.lat} lng={victim.lng} />}
         {state !== 'ok' && state !== 'pending' && (
-          <div className="absolute inset-x-3 bottom-3 z-[500] flex items-center gap-2 rounded-2xl bg-card/95 px-3 py-2 text-xs font-medium text-foreground shadow-lg">
-            <MapPinOff className="h-4 w-4 shrink-0 text-coral" />
-            {t.realtime.gpsOff}
+          <div className="absolute inset-x-3 bottom-3 z-[500] flex flex-col gap-1 rounded-2xl bg-card/95 px-3 py-2 text-xs font-medium text-foreground shadow-lg">
+            <span className="flex items-center gap-2">
+              <MapPinOff className="h-4 w-4 shrink-0 text-coral" />
+              {t.realtime.gpsOff}
+            </span>
+            <button
+              type="button"
+              onClick={retry}
+              className="min-h-11 self-start text-sm font-semibold text-coral"
+            >
+              {t.realtime.retryLocation}
+            </button>
           </div>
         )}
       </div>

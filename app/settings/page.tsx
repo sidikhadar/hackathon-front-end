@@ -258,14 +258,14 @@ export default function SettingsPage() {
           <div className="mx-auto my-4 h-px w-16 bg-white/10" />
 
           <div className="flex items-center justify-center gap-4 text-start">
-            <div className="card-premium flex h-24 w-28 shrink-0 items-center justify-center rounded-2xl p-3 shadow-lg">
-              <Image
-                src="/images/hybrids-tech-logo-dark.png"
-                alt="Logo HYBRIDS TECH"
-                width={913}
-                height={704}
-                className="h-auto w-full"
-              />
+  <div className="h-24 w-28 shrink-0 overflow-hidden rounded-2xl shadow-lg ring-1 ring-white/10">
+  <Image
+  src="/images/hybrids-tech-logo.jpeg"
+  alt="Logo HYBRIDS TECH"
+  width={1206}
+  height={1130}
+  className="h-full w-full object-cover"
+  />
             </div>
             <div className="flex min-w-0 flex-col">
               <p className="text-xs text-muted-foreground">{s.developedBy}</p>

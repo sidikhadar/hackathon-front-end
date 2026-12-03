@@ -7,13 +7,15 @@
 
 'use client'
 
+import { useState, type FormEvent } from 'react'
 import { useRouter } from 'next/navigation'
 import useSWR from 'swr'
-import { Loader2, Phone, ShieldCheck } from 'lucide-react'
+import { KeyRound, Loader2, Lock, Phone, ShieldCheck } from 'lucide-react'
 import { AppShell } from '@/components/app-shell'
 import { AuthTopBar } from '@/components/auth-topbar'
+import { OtpInput } from '@/components/otp-input'
 import { useLanguage } from '@/lib/i18n'
-import { fetcher } from '@/lib/api-client'
+import { ApiError, del, fetcher, post } from '@/lib/api-client'
 import { emergencyLabel, getEmergency } from '@/lib/format'
 import type { AdminAlert } from '@/lib/server/admin'
 
@@ -124,14 +126,98 @@ function AlertCard({ item }: { item: AdminAlert }) {
   )
 }
 
+const PIN_ERRORS: Record<string, { fr: string; ar: string }> = {
+  invalid_pin: { fr: 'Code PIN incorrect.', ar: 'الرمز غير صحيح.' },
+  too_many_attempts: {
+    fr: 'Trop de tentatives. Réessayez dans 15 minutes.',
+    ar: 'محاولات كثيرة. أعد المحاولة بعد 15 دقيقة.',
+  },
+  pin_not_configured: {
+    fr: "Le code PIN admin n'est pas encore configuré.",
+    ar: 'لم يتم إعداد رمز المشرف بعد.',
+  },
+}
+
+function PinGate({ onUnlocked }: { onUnlocked: () => void }) {
+  const { lang } = useLanguage()
+  const ar = lang === 'ar'
+  const [pin, setPin] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    if (pin.length !== 6 || busy) return
+    setBusy(true)
+    setErr(null)
+    try {
+      await post('/api/admin/unlock', { pin })
+      onUnlocked()
+    } catch (error) {
+      const code = error instanceof ApiError ? error.code : 'network'
+      const msg = PIN_ERRORS[code]
+      setErr(msg ? (ar ? msg.ar : msg.fr) : ar ? 'خطأ في الشبكة.' : 'Erreur réseau.')
+      setPin('')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form
+      onSubmit={submit}
+      className="mt-10 flex flex-col gap-6 rounded-2xl border border-border bg-card p-5"
+    >
+      <div className="flex flex-col items-center gap-3 text-center">
+        <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-coral/15 text-coral">
+          <KeyRound className="h-7 w-7" aria-hidden="true" />
+        </span>
+        <h2 className="font-display text-xl font-semibold text-foreground">
+          {ar ? 'رمز المشرف' : 'Code PIN administrateur'}
+        </h2>
+        <p className="text-pretty text-sm leading-relaxed text-muted-foreground">
+          {ar
+            ? 'أدخل الرمز المكون من 6 أرقام لرؤية أرقام الهواتف.'
+            : 'Entrez votre code à 6 chiffres pour voir les numéros.'}
+        </p>
+      </div>
+
+      <div dir="ltr">
+        <OtpInput value={pin} onChange={setPin} />
+      </div>
+
+      {err && (
+        <p role="alert" className="text-center text-sm text-destructive">
+          {err}
+        </p>
+      )}
+
+      <button
+        type="submit"
+        disabled={pin.length !== 6 || busy}
+        className="flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-coral font-semibold text-primary-foreground transition-opacity disabled:opacity-50"
+      >
+        {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+        {ar ? 'فتح' : 'Déverrouiller'}
+      </button>
+    </form>
+  )
+}
+
 export default function AdminPage() {
   const router = useRouter()
-  const { t } = useLanguage()
-  const { data, isLoading, error } = useSWR<AdminAlert[]>(
+  const { t, lang } = useLanguage()
+  const { data, isLoading, error, mutate } = useSWR<AdminAlert[]>(
     '/api/admin/alerts',
     fetcher,
-    { refreshInterval: 15000 },
+    { refreshInterval: 15000, shouldRetryOnError: false },
   )
+  const locked = error?.status === 423
+
+  async function lock() {
+    await del('/api/admin/unlock').catch(() => null)
+    mutate()
+  }
 
   return (
     <AppShell>
@@ -139,7 +225,7 @@ export default function AdminPage() {
 
       <header className="mt-8 flex items-center gap-3">
         <ShieldCheck className="h-7 w-7 text-coral" aria-hidden="true" />
-        <div>
+        <div className="min-w-0 flex-1">
           <h1 className="font-display text-3xl font-semibold text-foreground">
             {t.menu.admin}
           </h1>
@@ -147,9 +233,21 @@ export default function AdminPage() {
             {t.menu.adminSub}
           </p>
         </div>
+        {data && (
+          <button
+            type="button"
+            onClick={lock}
+            aria-label={lang === 'ar' ? 'قفل' : 'Verrouiller'}
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-border text-muted-foreground"
+          >
+            <Lock className="h-5 w-5" aria-hidden="true" />
+          </button>
+        )}
       </header>
 
-      {isLoading ? (
+      {locked ? (
+        <PinGate onUnlocked={() => mutate()} />
+      ) : isLoading ? (
         <div className="flex flex-1 items-center justify-center py-16">
           <Loader2 className="h-7 w-7 animate-spin text-coral" />
         </div>

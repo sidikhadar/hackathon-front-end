@@ -99,3 +99,18 @@ export const alertResponse = pgTable('alert_response', {
   createdAt: timestamp('createdAt').notNull().defaultNow(),
   updatedAt: timestamp('updatedAt').notNull().defaultNow(),
 })
+
+// Journal permanent (jamais supprime) de chaque reponse a une alerte, pour
+// l'administration. Nom et telephone sont copies au moment de l'action.
+// action: coming | arrived | cancelled
+export const responseLog = pgTable('response_log', {
+  id: serial('id').primaryKey(),
+  alertId: integer('alertId').notNull(),
+  userId: text('userId').notNull(),
+  name: text('name').notNull(),
+  phone: text('phone'),
+  action: text('action').notNull(),
+  lat: doublePrecision('lat'),
+  lng: doublePrecision('lng'),
+  createdAt: timestamp('createdAt').notNull().defaultNow(),
+})

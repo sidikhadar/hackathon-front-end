@@ -9,15 +9,17 @@ import {
 import { createProfileSchema, profileUpdateSchema } from '@/lib/validation'
 import { consumeVerifiedToken } from '@/lib/server/phone-verification'
 import { phoneToEmail } from '@/lib/phone'
+import { isAdmin } from '@/lib/server/admin'
 
 export const GET = handle(async () => {
   const me = await requireUser()
-  const [profile, stats] = await Promise.all([
+  const [profile, stats, admin] = await Promise.all([
     getProfile(me.id),
     getStats(me.id),
+    isAdmin(me.id),
   ])
   if (!profile) throw new HttpError(404, 'no_profile')
-  return NextResponse.json({ ...profile, stats })
+  return NextResponse.json({ ...profile, stats, isAdmin: admin })
 })
 
 /** Cree le profil apres l'inscription. Le telephone doit etre celui du compte. */

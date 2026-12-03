@@ -21,5 +21,6 @@ export const config = {
     '/alerts/:path*',
     '/history/:path*',
     '/profile/:path*',
+    '/admin/:path*',
   ],
 }

@@ -1,7 +1,13 @@
 import 'server-only'
 import { and, desc, eq, gte, inArray, sql } from 'drizzle-orm'
 import { db } from '@/lib/db'
-import { alert, alertResponse, profile, user } from '@/lib/db/schema'
+import {
+  alert,
+  alertResponse,
+  profile,
+  responseLog,
+  user,
+} from '@/lib/db/schema'
 import { distanceMeters, NEARBY_RADIUS_M } from '@/lib/geo'
 import { HttpError } from '@/lib/server/session'
 import type {
@@ -316,6 +322,19 @@ export async function respondToAlert(
   const now = new Date()
   const lat = input.lat ?? null
   const lng = input.lng ?? null
+
+  const [existing] = await db
+    .select({ status: alertResponse.status })
+    .from(alertResponse)
+    .where(
+      and(eq(alertResponse.alertId, alertId), eq(alertResponse.userId, userId)),
+    )
+    .limit(1)
+  const action = input.status ?? 'coming'
+  if (!existing || (input.status && input.status !== existing.status)) {
+    await logResponse(alertId, userId, action, lat, lng)
+  }
+
   await db
     .insert(alertResponse)
     .values({ alertId, userId, status: input.status ?? 'coming', lat, lng })
@@ -330,11 +349,40 @@ export async function respondToAlert(
 }
 
 export async function cancelResponse(alertId: number, userId: string) {
-  await db
+  const deleted = await db
     .delete(alertResponse)
     .where(
       and(eq(alertResponse.alertId, alertId), eq(alertResponse.userId, userId)),
     )
+    .returning({ lat: alertResponse.lat, lng: alertResponse.lng })
+  if (deleted.length > 0) {
+    await logResponse(alertId, userId, 'cancelled', deleted[0].lat, deleted[0].lng)
+  }
+}
+
+/** Trace permanente pour l'admin : nom et telephone copies au moment de l'action. */
+async function logResponse(
+  alertId: number,
+  userId: string,
+  action: string,
+  lat: number | null,
+  lng: number | null,
+) {
+  const [who] = await db
+    .select({ name: user.name, phone: profile.phone })
+    .from(user)
+    .leftJoin(profile, eq(profile.userId, user.id))
+    .where(eq(user.id, userId))
+    .limit(1)
+  await db.insert(responseLog).values({
+    alertId,
+    userId,
+    name: who?.name ?? '?',
+    phone: who?.phone ?? null,
+    action,
+    lat,
+    lng,
+  })
 }
 
 export async function listHistory(userId: string): Promise<HistoryItem[]> {

@@ -46,16 +46,22 @@ export const createProfileSchema = profileSchema
   .strict()
 
 const mauritanianPhone = z.string().trim().regex(/^\+222\d{8}$/)
+const otpChannel = z.enum(['sms', 'whatsapp']).optional().default('sms')
 
 export const otpSendSchema = z
   .object({
     phone: mauritanianPhone,
     language: z.enum(['fr', 'ar']).optional().default('fr'),
+    channel: otpChannel,
   })
   .strict()
 
 export const otpVerifySchema = z
-  .object({ phone: mauritanianPhone, code: z.string().regex(/^\d{6}$/) })
+  .object({
+    phone: mauritanianPhone,
+    code: z.string().regex(/^\d{6}$/),
+    channel: otpChannel,
+  })
   .strict()
 
 export const profileUpdateSchema = z

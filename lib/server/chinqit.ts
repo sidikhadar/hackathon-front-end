@@ -34,11 +34,17 @@ async function call(path: string, body: Record<string, unknown>) {
   return { status: res.status, data }
 }
 
+export type OtpChannel = 'sms' | 'whatsapp'
+
 /** Envoie un code a 6 chiffres, valable 10 minutes, 3 essais. */
-export async function sendCode(phone: string, language: 'fr' | 'ar') {
+export async function sendCode(
+  phone: string,
+  language: 'fr' | 'ar',
+  channel: OtpChannel,
+) {
   const { status, data } = await call('/code', {
     phoneNumber: phone,
-    channel: 'sms',
+    channel,
     language,
     codeLength: 6,
     expiresIn: 600,
@@ -52,10 +58,10 @@ export async function sendCode(phone: string, language: 'fr' | 'ar') {
 }
 
 /** Verifie le code saisi. Leve une erreur si le code est faux ou expire. */
-export async function checkCode(phone: string, otp: string) {
+export async function checkCode(phone: string, otp: string, channel: OtpChannel) {
   const { status, data } = await call('/check', {
     phoneNumber: phone,
-    channel: 'sms',
+    channel,
     otp,
   })
   if (status === 200) return

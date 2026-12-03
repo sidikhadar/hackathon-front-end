@@ -17,6 +17,7 @@ import {
   Loader2,
   Lock,
   MapPin,
+  MessageCircle,
   MessageSquare,
   Phone,
   User,
@@ -42,6 +43,7 @@ export default function RegisterPage() {
 
   const [step, setStep] = useState<'form' | 'code' | 'success'>('form')
   const [code, setCode] = useState('')
+  const [channel, setChannel] = useState<'sms' | 'whatsapp'>('sms')
   const [resendIn, setResendIn] = useState(0)
 
   useEffect(() => {
@@ -89,7 +91,7 @@ export default function RegisterPage() {
   }
 
   async function sendSms(phone: string) {
-    await post('/api/otp/send', { phone, language: lang })
+    await post('/api/otp/send', { phone, language: lang, channel })
     setCode('')
     setResendIn(RESEND_SECONDS)
   }
@@ -150,6 +152,7 @@ export default function RegisterPage() {
       const { token } = await post<{ token: string }>('/api/otp/verify', {
         phone,
         code,
+        channel,
       })
 
       const { error: authError } = await authClient.signUp.email({
@@ -225,6 +228,40 @@ export default function RegisterPage() {
               maxLength={14}
               required
             />
+
+            <fieldset className="flex flex-col gap-2">
+              <legend className="mb-2 text-sm font-medium text-foreground">
+                {t.register.channelLabel}
+              </legend>
+              <div role="radiogroup" className="grid grid-cols-2 gap-2">
+                {(
+                  [
+                    { value: 'sms', label: t.register.channelSms, Icon: MessageSquare },
+                    { value: 'whatsapp', label: t.register.channelWhatsapp, Icon: MessageCircle },
+                  ] as const
+                ).map(({ value, label, Icon }) => {
+                  const selected = channel === value
+                  return (
+                    <button
+                      key={value}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      onClick={() => setChannel(value)}
+                      className={`flex min-h-12 items-center justify-center gap-2 rounded-2xl border text-sm font-semibold transition-colors ${
+                        selected
+                          ? 'border-coral bg-coral/15 text-foreground'
+                          : 'border-border bg-card/60 text-muted-foreground'
+                      }`}
+                    >
+                      <Icon className="h-4 w-4" aria-hidden="true" />
+                      {label}
+                    </button>
+                  )
+                })}
+              </div>
+              <p className="text-xs text-muted-foreground">{t.register.channelHint}</p>
+            </fieldset>
 
             <Field
               label={t.register.passwordLabel}
@@ -337,7 +374,9 @@ export default function RegisterPage() {
               {t.register.titleOtp}
             </h1>
             <p className="mt-2 text-pretty text-sm leading-relaxed text-muted-foreground">
-              {t.register.subtitleOtp}{' '}
+              {channel === 'whatsapp'
+                ? t.register.subtitleOtpWhatsapp
+                : t.register.subtitleOtp}{' '}
               <span dir="ltr" className="font-semibold text-foreground">
                 {toMauritanianPhone(form.phone)}
               </span>

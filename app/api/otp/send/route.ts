@@ -5,9 +5,9 @@ import { assertPhoneAvailable, startCooldown } from '@/lib/server/phone-verifica
 import { otpSendSchema } from '@/lib/validation'
 
 export const POST = handle(async (req: Request) => {
-  const { phone, language } = otpSendSchema.parse(await req.json())
+  const { phone, language, channel } = otpSendSchema.parse(await req.json())
   await assertPhoneAvailable(phone)
   await startCooldown(phone)
-  await sendCode(phone, language)
+  await sendCode(phone, language, channel)
   return NextResponse.json({ sent: true })
 })

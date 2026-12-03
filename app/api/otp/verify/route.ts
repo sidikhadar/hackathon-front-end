@@ -5,7 +5,7 @@ import { issueVerifiedToken } from '@/lib/server/phone-verification'
 import { otpVerifySchema } from '@/lib/validation'
 
 export const POST = handle(async (req: Request) => {
-  const { phone, code } = otpVerifySchema.parse(await req.json())
-  await checkCode(phone, code)
+  const { phone, code, channel } = otpVerifySchema.parse(await req.json())
+  await checkCode(phone, code, channel)
   return NextResponse.json({ token: await issueVerifiedToken(phone) })
 })

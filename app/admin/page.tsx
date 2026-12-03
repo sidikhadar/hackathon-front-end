@@ -10,7 +10,15 @@
 import { useState, type FormEvent } from 'react'
 import { useRouter } from 'next/navigation'
 import useSWR from 'swr'
-import { KeyRound, Loader2, Lock, Phone, ShieldCheck } from 'lucide-react'
+import {
+  ExternalLink,
+  KeyRound,
+  Loader2,
+  Lock,
+  MapPin,
+  Phone,
+  ShieldCheck,
+} from 'lucide-react'
 import { AppShell } from '@/components/app-shell'
 import { AuthTopBar } from '@/components/auth-topbar'
 import { OtpInput } from '@/components/otp-input'
@@ -52,6 +60,42 @@ function PhoneLink({ phone }: { phone: string | null }) {
   )
 }
 
+function LocationLink({
+  lat,
+  lng,
+  compact = false,
+}: {
+  lat: number | null
+  lng: number | null
+  compact?: boolean
+}) {
+  const { lang } = useLanguage()
+  if (lat == null || lng == null) {
+    return compact ? null : (
+      <p className="mt-1 text-sm text-muted-foreground">
+        {lang === 'ar' ? 'الموقع غير متوفر' : 'Position GPS indisponible'}
+      </p>
+    )
+  }
+  const coords = `${lat.toFixed(5)}, ${lng.toFixed(5)}`
+  return (
+    <a
+      href={`https://www.google.com/maps/search/?api=1&query=${lat},${lng}`}
+      target="_blank"
+      rel="noopener noreferrer"
+      dir="ltr"
+      className="inline-flex min-h-11 items-center gap-1.5 font-mono text-sm text-foreground underline-offset-4 hover:underline"
+    >
+      <MapPin className="h-4 w-4 shrink-0 text-coral" aria-hidden="true" />
+      <span className="truncate">{coords}</span>
+      <ExternalLink className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+      <span className="sr-only">
+        {lang === 'ar' ? 'فتح في الخريطة' : 'Ouvrir dans Google Maps'}
+      </span>
+    </a>
+  )
+}
+
 function AlertCard({ item }: { item: AdminAlert }) {
   const { lang } = useLanguage()
   const ar = lang === 'ar'
@@ -86,6 +130,7 @@ function AlertCard({ item }: { item: AdminAlert }) {
           {item.victimName}
         </p>
         <PhoneLink phone={item.victimPhone} />
+        <LocationLink lat={item.lat} lng={item.lng} />
       </div>
 
       <p className="mt-4 text-xs uppercase tracking-wide text-muted-foreground">
@@ -106,6 +151,7 @@ function AlertCard({ item }: { item: AdminAlert }) {
                     {l.name}
                   </p>
                   <PhoneLink phone={l.phone} />
+                  <LocationLink lat={l.lat} lng={l.lng} compact />
                 </div>
                 <div className="flex shrink-0 flex-col items-end gap-1">
                   <span

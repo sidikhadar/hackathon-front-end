@@ -23,6 +23,8 @@ export type AdminResponder = {
   name: string
   phone: string | null
   action: string
+  lat: number | null
+  lng: number | null
   createdAt: string
 }
 
@@ -34,6 +36,8 @@ export type AdminAlert = {
   victimName: string
   victimPhone: string | null
   neighborhood: string | null
+  lat: number | null
+  lng: number | null
   log: AdminResponder[]
 }
 
@@ -47,6 +51,8 @@ export async function listAdminAlerts(): Promise<AdminAlert[]> {
       victimName: user.name,
       victimPhone: profile.phone,
       neighborhood: profile.neighborhood,
+      lat: alert.lat,
+      lng: alert.lng,
     })
     .from(alert)
     .innerJoin(user, eq(user.id, alert.userId))
@@ -72,6 +78,8 @@ export async function listAdminAlerts(): Promise<AdminAlert[]> {
         name: l.name,
         phone: l.phone,
         action: l.action,
+        lat: l.lat,
+        lng: l.lng,
         createdAt: l.createdAt.toISOString(),
       })),
   }))

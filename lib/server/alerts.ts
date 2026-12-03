@@ -131,15 +131,17 @@ function toSummary(
 /** Alertes actives des autres utilisateurs dans le rayon du voisin. */
 export async function listNearbyAlerts(viewerId: string) {
   const since = new Date(Date.now() - ACTIVE_WINDOW_MS)
-  const viewerPos = await getUserPosition(viewerId)
-  const rows = await db
-    .select(alertColumns)
-    .from(alert)
-    .innerJoin(user, eq(user.id, alert.userId))
-    .leftJoin(profile, eq(profile.userId, alert.userId))
-    .where(and(eq(alert.status, 'active'), gte(alert.createdAt, since)))
-    .orderBy(desc(alert.createdAt))
-    .limit(100)
+  const [viewerPos, rows] = await Promise.all([
+    getUserPosition(viewerId),
+    db
+      .select(alertColumns)
+      .from(alert)
+      .innerJoin(user, eq(user.id, alert.userId))
+      .leftJoin(profile, eq(profile.userId, alert.userId))
+      .where(and(eq(alert.status, 'active'), gte(alert.createdAt, since)))
+      .orderBy(desc(alert.createdAt))
+      .limit(100),
+  ])
 
   const others = rows.filter((r) => r.userId !== viewerId)
   const ids = others.map((r) => r.id)
@@ -277,29 +279,31 @@ export async function createAlert(
   input: { type: string; lat?: number | null; lng?: number | null; note?: string },
 ) {
   // Une alerte active a la fois : on renvoie celle qui existe deja.
-  const existing = await getMyActiveAlertId(userId)
-  if (existing) return { id: existing, created: false }
-
   const hourAgo = new Date(Date.now() - 60 * 60 * 1000)
-  const [{ n }] = await db
-    .select({ n: sql<number>`count(*)::int` })
-    .from(alert)
-    .where(and(eq(alert.userId, userId), gte(alert.createdAt, hourAgo)))
+  const [existing, [{ n }]] = await Promise.all([
+    getMyActiveAlertId(userId),
+    db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(alert)
+      .where(and(eq(alert.userId, userId), gte(alert.createdAt, hourAgo))),
+  ])
+  if (existing) return { id: existing, created: false }
   if (n >= MAX_ALERTS_PER_HOUR) throw new HttpError(429, 'too_many_alerts')
 
   const lat = input.lat ?? null
   const lng = input.lng ?? null
-  const [row] = await db
-    .insert(alert)
-    .values({ userId, type: input.type, lat, lng, note: input.note || null })
-    .returning({ id: alert.id })
-
-  if (lat != null && lng != null) {
-    await db
-      .update(profile)
-      .set({ lat, lng, locationUpdatedAt: new Date() })
-      .where(eq(profile.userId, userId))
-  }
+  const [[row]] = await Promise.all([
+    db
+      .insert(alert)
+      .values({ userId, type: input.type, lat, lng, note: input.note || null })
+      .returning({ id: alert.id }),
+    lat != null && lng != null
+      ? db
+          .update(profile)
+          .set({ lat, lng, locationUpdatedAt: new Date() })
+          .where(eq(profile.userId, userId))
+      : null,
+  ])
   return { id: row.id, created: true }
 }
 
@@ -317,7 +321,16 @@ export async function respondToAlert(
   userId: string,
   input: { status?: ResponseStatus; lat?: number | null; lng?: number | null },
 ) {
-  const row = await loadAlert(alertId)
+  const [row, [existing]] = await Promise.all([
+    loadAlert(alertId),
+    db
+      .select({ status: alertResponse.status })
+      .from(alertResponse)
+      .where(
+        and(eq(alertResponse.alertId, alertId), eq(alertResponse.userId, userId)),
+      )
+      .limit(1),
+  ])
   if (row.userId === userId) throw new HttpError(400, 'own_alert')
   if (!isLive(row)) throw new HttpError(409, 'alert_closed')
 
@@ -325,19 +338,17 @@ export async function respondToAlert(
   const lat = input.lat ?? null
   const lng = input.lng ?? null
 
-  const [existing] = await db
-    .select({ status: alertResponse.status })
-    .from(alertResponse)
-    .where(
-      and(eq(alertResponse.alertId, alertId), eq(alertResponse.userId, userId)),
-    )
-    .limit(1)
   const action = input.status ?? 'coming'
-  if (!existing || (input.status && input.status !== existing.status)) {
-    await logResponse(alertId, userId, action, lat, lng)
-  }
+  const shouldLog =
+    !existing || (input.status && input.status !== existing.status)
 
-  await db
+  await Promise.all([
+    shouldLog ? logResponse(alertId, userId, action, lat, lng) : null,
+    upsertResponse(),
+  ])
+
+  function upsertResponse() {
+    return db
     .insert(alertResponse)
     .values({ alertId, userId, status: input.status ?? 'coming', lat, lng })
     .onConflictDoUpdate({
@@ -348,6 +359,7 @@ export async function respondToAlert(
         updatedAt: now,
       },
     })
+  }
 }
 
 export async function cancelResponse(alertId: number, userId: string) {
@@ -388,24 +400,25 @@ async function logResponse(
 }
 
 export async function listHistory(userId: string): Promise<HistoryItem[]> {
-  const own = await db
-    .select(alertColumns)
-    .from(alert)
-    .innerJoin(user, eq(user.id, alert.userId))
-    .leftJoin(profile, eq(profile.userId, alert.userId))
-    .where(eq(alert.userId, userId))
-    .orderBy(desc(alert.createdAt))
-    .limit(50)
-
-  const helped = await db
-    .select(alertColumns)
-    .from(alertResponse)
-    .innerJoin(alert, eq(alert.id, alertResponse.alertId))
-    .innerJoin(user, eq(user.id, alert.userId))
-    .leftJoin(profile, eq(profile.userId, alert.userId))
-    .where(eq(alertResponse.userId, userId))
-    .orderBy(desc(alert.createdAt))
-    .limit(50)
+  const [own, helped] = await Promise.all([
+    db
+      .select(alertColumns)
+      .from(alert)
+      .innerJoin(user, eq(user.id, alert.userId))
+      .leftJoin(profile, eq(profile.userId, alert.userId))
+      .where(eq(alert.userId, userId))
+      .orderBy(desc(alert.createdAt))
+      .limit(50),
+    db
+      .select(alertColumns)
+      .from(alertResponse)
+      .innerJoin(alert, eq(alert.id, alertResponse.alertId))
+      .innerJoin(user, eq(user.id, alert.userId))
+      .leftJoin(profile, eq(profile.userId, alert.userId))
+      .where(eq(alertResponse.userId, userId))
+      .orderBy(desc(alert.createdAt))
+      .limit(50),
+  ])
 
   const counts = await countResponders([...own, ...helped].map((r) => r.id))
   const toItem = (r: AlertRow, role: HistoryItem['role']): HistoryItem => ({

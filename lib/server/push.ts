@@ -1,5 +1,5 @@
 import 'server-only'
-import webpush from 'web-push'
+import * as webpush from 'web-push'
 import { and, eq, inArray, isNotNull, ne } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { alert, appSecret, profile, pushSubscription, user } from '@/lib/db/schema'

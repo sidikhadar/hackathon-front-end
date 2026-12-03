@@ -1,4 +1,5 @@
 import { betterAuth } from 'better-auth'
+import { APIError } from 'better-auth/api'
 import { pool } from '@/lib/db'
 
 export const auth = betterAuth({
@@ -36,6 +37,29 @@ export const auth = betterAuth({
         ]
       : []),
   ],
+  user: {
+    additionalFields: {
+      banned: { type: 'boolean', required: false, input: false },
+    },
+  },
+  databaseHooks: {
+    session: {
+      create: {
+        before: async (session) => {
+          const res = await pool.query<{ banned: boolean | null }>(
+            'SELECT banned FROM "user" WHERE id = $1',
+            [session.userId],
+          )
+          if (res.rows[0]?.banned) {
+            throw new APIError('FORBIDDEN', {
+              message: 'banned',
+              code: 'ACCOUNT_BANNED',
+            })
+          }
+        },
+      },
+    },
+  },
   session: {
     expiresIn: 60 * 60 * 24 * 30, // 30 jours : app d'urgence, on reste connecte
     updateAge: 60 * 60 * 24,

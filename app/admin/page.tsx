@@ -19,6 +19,7 @@ import {
   Phone,
   ShieldCheck,
 } from 'lucide-react'
+import { AdminModeration } from '@/components/admin-moderation'
 import { AppShell } from '@/components/app-shell'
 import { AuthTopBar } from '@/components/auth-topbar'
 import { OtpInput } from '@/components/otp-input'
@@ -36,6 +37,14 @@ const ACTION_LABEL: Record<string, { fr: string; ar: string; cls: string }> = {
     cls: 'bg-muted text-muted-foreground',
   },
 }
+
+type AdminView = 'alerts' | 'reports' | 'users'
+
+const TABS: { key: AdminView; fr: string; ar: string }[] = [
+  { key: 'alerts', fr: 'Alertes', ar: 'التنبيهات' },
+  { key: 'reports', fr: 'Signalements', ar: 'البلاغات' },
+  { key: 'users', fr: 'Comptes', ar: 'الحسابات' },
+]
 
 function formatDate(iso: string, lang: string) {
   return new Date(iso).toLocaleString(lang === 'ar' ? 'ar-MA' : 'fr-FR', {
@@ -259,6 +268,7 @@ export default function AdminPage() {
     { refreshInterval: 15000, shouldRetryOnError: false },
   )
   const locked = error?.status === 423
+  const [view, setView] = useState<AdminView>('alerts')
 
   async function lock() {
     await del('/api/admin/unlock').catch(() => null)
@@ -305,11 +315,40 @@ export default function AdminPage() {
           {error.status === 403 ? 'Accès réservé aux administrateurs.' : t.errors.network}
         </p>
       ) : (
-        <ul className="mt-6 flex flex-col gap-4 pb-6">
-          {(data ?? []).map((item) => (
-            <AlertCard key={item.id} item={item} />
-          ))}
-        </ul>
+        <>
+          <div
+            role="tablist"
+            aria-label={lang === 'ar' ? 'أقسام الإدارة' : 'Sections admin'}
+            className="mt-6 grid grid-cols-3 gap-1 rounded-2xl border border-border bg-card p-1"
+          >
+            {TABS.map((tab) => (
+              <button
+                key={tab.key}
+                type="button"
+                role="tab"
+                aria-selected={view === tab.key}
+                onClick={() => setView(tab.key)}
+                className={`min-h-11 rounded-xl text-sm font-semibold transition-colors ${
+                  view === tab.key
+                    ? 'bg-coral text-primary-foreground'
+                    : 'text-muted-foreground'
+                }`}
+              >
+                {lang === 'ar' ? tab.ar : tab.fr}
+              </button>
+            ))}
+          </div>
+
+          {view === 'alerts' ? (
+            <ul className="mt-6 flex flex-col gap-4 pb-6">
+              {(data ?? []).map((item) => (
+                <AlertCard key={item.id} item={item} />
+              ))}
+            </ul>
+          ) : (
+            <AdminModeration view={view} />
+          )}
+        </>
       )}
     </AppShell>
   )

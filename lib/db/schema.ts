@@ -114,3 +114,19 @@ export const responseLog = pgTable('response_log', {
   lng: doublePrecision('lng'),
   createdAt: timestamp('createdAt').notNull().defaultNow(),
 })
+
+// Abonnement Web Push d'un appareil (un utilisateur peut en avoir plusieurs).
+export const pushSubscription = pgTable('push_subscription', {
+  id: serial('id').primaryKey(),
+  userId: text('userId').notNull(),
+  endpoint: text('endpoint').notNull().unique(),
+  p256dh: text('p256dh').notNull(),
+  auth: text('auth').notNull(),
+  createdAt: timestamp('createdAt').notNull().defaultNow(),
+})
+
+// Secrets generes par le serveur (ex: cles VAPID pour les notifications).
+export const appSecret = pgTable('app_secret', {
+  key: text('key').primaryKey(),
+  value: text('value').notNull(),
+})

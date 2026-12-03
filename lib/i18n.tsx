@@ -167,6 +167,14 @@ const TRANSLATIONS = {
       instruction:
         'En cas de danger, appuyez. Vos voisins proches seront alertés immédiatement.',
       neighbors: 'voisins actifs',
+      notifEnable: 'Activer les notifications',
+      notifSub: 'Son + alerte quand un voisin a besoin d’aide',
+      notifOn: 'Notifications activées',
+      notifTest: 'Tester le son',
+      notifDenied:
+        'Notifications bloquées. Autorisez-les dans les réglages du navigateur pour ce site.',
+      notifIos:
+        'Sur iPhone : touchez Partager puis « Sur l’écran d’accueil », ouvrez l’app depuis l’icône, puis activez les notifications.',
       responseTime: 'temps de réponse',
       notifications: 'Notifications',
     },
@@ -524,6 +532,13 @@ const TRANSLATIONS = {
       respondCardSub: 'تنبيهات الجيران',
       instruction: 'عند وجود خطر، اضغط. سيتم تنبيه جيرانك القريبين فورًا.',
       neighbors: 'جار نشط',
+      notifEnable: 'تفعيل الإشعارات',
+      notifSub: 'صوت وتنبيه عندما يحتاج جار إلى المساعدة',
+      notifOn: 'الإشعارات مفعّلة',
+      notifTest: 'تجربة الصوت',
+      notifDenied: 'الإشعارات محظورة. اسمح بها في إعدادات المتصفح لهذا الموقع.',
+      notifIos:
+        'على الآيفون: اضغط مشاركة ثم «إضافة إلى الشاشة الرئيسية»، افتح التطبيق من الأيقونة، ثم فعّل الإشعارات.',
       responseTime: 'زمن الاستجابة',
       notifications: 'الإشعارات',
     },
@@ -705,7 +720,7 @@ const TRANSLATIONS = {
       openAppleMaps: 'فتح المسار في خرائط آبل',
     },
     placeholder: {
-      soon: 'قريبًا',
+      soon: 'ق��يبًا',
       soonSub: 'سيتوفر هذا القسم في مرحلة قادمة.',
     },
     emergency: {

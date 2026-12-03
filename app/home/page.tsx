@@ -19,6 +19,7 @@ import { HomeActions } from '@/components/home-actions'
 import { EmergencySheet } from '@/components/emergency-sheet'
 import { PoliceQuickCall } from '@/components/police-quick-call'
 import { HomeHeader } from '@/components/home-header'
+import { AlertNotifier } from '@/components/alert-notifier'
 import { useLanguage } from '@/lib/i18n'
 import { fetcher, post } from '@/lib/api-client'
 import { useWatchPosition, type GeoPoint } from '@/hooks/use-watch-position'
@@ -107,6 +108,10 @@ export default function HomePage() {
           value={me?.stats.helped}
           label={t.profile.statHelped}
         />
+      </div>
+
+      <div className="mt-3 w-full">
+        <AlertNotifier alertIds={feed?.alerts.map((a) => a.id)} />
       </div>
 
       <div className="mt-3 w-full">

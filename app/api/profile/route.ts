@@ -6,7 +6,8 @@ import {
   getStats,
   updateProfile,
 } from '@/lib/server/profile'
-import { profileSchema, profileUpdateSchema } from '@/lib/validation'
+import { createProfileSchema, profileUpdateSchema } from '@/lib/validation'
+import { consumeVerifiedToken } from '@/lib/server/phone-verification'
 import { phoneToEmail } from '@/lib/phone'
 
 export const GET = handle(async () => {
@@ -22,10 +23,13 @@ export const GET = handle(async () => {
 /** Cree le profil apres l'inscription. Le telephone doit etre celui du compte. */
 export const POST = handle(async (req: Request) => {
   const me = await requireUser()
-  const input = profileSchema.parse(await req.json())
+  const { verificationToken, ...input } = createProfileSchema.parse(
+    await req.json(),
+  )
   if (phoneToEmail(input.phone) !== me.email) {
     throw new HttpError(400, 'phone_mismatch')
   }
+  await consumeVerifiedToken(input.phone, verificationToken)
   await createProfile(me.id, input)
   return NextResponse.json(await getProfile(me.id), { status: 201 })
 })

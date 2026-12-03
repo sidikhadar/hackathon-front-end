@@ -1,10 +1,8 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { BellRing, BellOff } from 'lucide-react'
-import { useLanguage } from '@/lib/i18n'
 
-type PushState = 'loading' | 'unsupported' | 'ios-install' | 'default' | 'granted' | 'denied'
+export type PushState = 'loading' | 'unsupported' | 'ios-install' | 'default' | 'granted' | 'denied'
 
 let audioCtx: AudioContext | null = null
 
@@ -83,15 +81,10 @@ async function subscribe() {
  * de voisin apparait pendant que l'app est ouverte.
  */
 export function AlertNotifier({ alertIds }: { alertIds: number[] | undefined }) {
-  const { t } = useLanguage()
-  const [state, setState] = useState<PushState>('loading')
-  const [busy, setBusy] = useState(false)
   const seen = useRef<Set<number> | null>(null)
 
   useEffect(() => {
-    const s = detectState()
-    setState(s)
-    if (s === 'granted') subscribe().catch(() => {})
+    if (detectState() === 'granted') subscribe().catch(() => {})
 
     const unlock = () => {
       const ctx = getAudio()
@@ -120,15 +113,32 @@ export function AlertNotifier({ alertIds }: { alertIds: number[] | undefined }) 
     if (fresh.length > 0) playAlertSound()
   }, [alertIds])
 
+  return null
+}
+
+/** Permission des notifications, utilisee dans Parametres. Le son est joue des l'activation pour tester. */
+export function usePushPermission() {
+  const [state, setState] = useState<PushState>('loading')
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    setState(detectState())
+  }, [])
+
   const enable = async () => {
-    setBusy(true)
     getAudio()?.resume()
+    if (state === 'granted') {
+      playAlertSound()
+      return
+    }
+    if (state !== 'default') return
+    setBusy(true)
     try {
       const perm = await Notification.requestPermission()
       setState(perm as PushState)
       if (perm === 'granted') {
-        await subscribe()
         playAlertSound()
+        await subscribe()
       }
     } catch {
       setState(detectState())
@@ -137,33 +147,5 @@ export function AlertNotifier({ alertIds }: { alertIds: number[] | undefined }) 
     }
   }
 
-  if (state === 'loading' || state === 'unsupported' || state === 'granted') return null
-
-  if (state === 'denied' || state === 'ios-install') {
-    return (
-      <div className="flex w-full items-start gap-2 rounded-xl bg-muted px-3.5 py-3 text-sm text-muted-foreground">
-        <BellOff className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-        <p className="leading-relaxed">
-          {state === 'denied' ? t.home.notifDenied : t.home.notifIos}
-        </p>
-      </div>
-    )
-  }
-
-  return (
-    <button
-      type="button"
-      onClick={enable}
-      disabled={busy}
-      className="card-premium flex min-h-14 w-full items-center gap-3 p-3.5 text-start disabled:opacity-60"
-    >
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-coral/15 text-coral">
-        <BellRing className="h-5 w-5" aria-hidden />
-      </span>
-      <span className="min-w-0 flex-1 leading-tight">
-        <span className="block text-sm font-semibold text-foreground">{t.home.notifEnable}</span>
-        <span className="block text-xs text-muted-foreground">{t.home.notifSub}</span>
-      </span>
-    </button>
-  )
+  return { state, busy, enable }
 }

@@ -110,9 +110,7 @@ export default function HomePage() {
         />
       </div>
 
-      <div className="mt-3 w-full">
         <AlertNotifier alertIds={feed?.alerts.map((a) => a.id)} />
-      </div>
 
       <div className="mt-3 w-full">
         <PoliceQuickCall />

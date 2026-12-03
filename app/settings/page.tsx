@@ -31,6 +31,7 @@ import {
 import { AppShell } from '@/components/app-shell'
 import { AuthTopBar } from '@/components/auth-topbar'
 import { LanguageSwitcher } from '@/components/language-switcher'
+import { playAlertSound, usePushPermission } from '@/components/alert-notifier'
 import { useLanguage } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
@@ -73,10 +74,12 @@ function Row({
   sub,
   right,
   onClick,
+  wrapSub,
 }: {
   icon: typeof Bell
   label: string
   sub?: string
+  wrapSub?: boolean
   right?: React.ReactNode
   onClick?: () => void
 }) {
@@ -97,7 +100,14 @@ function Row({
           {label}
         </span>
         {sub && (
-          <span className="truncate text-xs text-muted-foreground">{sub}</span>
+          <span
+            className={cn(
+              'text-xs text-muted-foreground',
+              wrapSub ? 'text-pretty leading-relaxed' : 'truncate',
+            )}
+          >
+            {sub}
+          </span>
         )}
       </span>
       {right}
@@ -120,7 +130,7 @@ export default function SettingsPage() {
   const s = t.settings
 
   // Etats simules des preferences
-  const [notif, setNotif] = useState(true)
+  const push = usePushPermission()
   const [sound, setSound] = useState(true)
   const [location, setLocation] = useState(true)
   const [guideOpen, setGuideOpen] = useState(false)
@@ -156,9 +166,20 @@ export default function SettingsPage() {
           <Row
             icon={Bell}
             label={s.notifications}
-            sub={s.notificationsSub}
+            sub={
+              push.state === 'denied'
+                ? t.home.notifDenied
+                : push.state === 'ios-install'
+                  ? t.home.notifIos
+                  : s.notificationsSub
+            }
+            wrapSub={push.state === 'denied' || push.state === 'ios-install'}
             right={
-              <Toggle on={notif} onToggle={() => setNotif((v) => !v)} label={s.notifications} />
+              <Toggle
+                on={push.state === 'granted'}
+                onToggle={() => void push.enable()}
+                label={s.notifications}
+              />
             }
           />
           <Row
@@ -166,7 +187,14 @@ export default function SettingsPage() {
             label={s.sound}
             sub={s.soundSub}
             right={
-              <Toggle on={sound} onToggle={() => setSound((v) => !v)} label={s.sound} />
+              <Toggle
+                on={sound}
+                onToggle={() => {
+                  if (!sound) playAlertSound()
+                  setSound((v) => !v)
+                }}
+                label={s.sound}
+              />
             }
           />
           <Row
@@ -238,15 +266,13 @@ export default function SettingsPage() {
           <div className="mx-auto my-4 h-px w-16 bg-white/10" />
 
           <div className="flex items-center justify-center gap-4 text-start">
-            <span className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-white p-1.5 shadow-md">
-              <Image
-                src="/images/hybrids-tech-logo.jpeg"
-                alt="Logo HYBRIDS TECH"
-                width={160}
-                height={160}
-                className="h-full w-full object-contain"
-              />
-            </span>
+            <Image
+              src="/images/hybrids-tech-logo.jpeg"
+              alt="Logo HYBRIDS TECH"
+              width={1206}
+              height={1160}
+              className="h-auto w-24 shrink-0"
+            />
             <div className="flex min-w-0 flex-col">
               <p className="text-xs text-muted-foreground">{s.developedBy}</p>
               <p className="mt-1 font-display text-base font-semibold tracking-wide text-coral">

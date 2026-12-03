@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { BellRing, BellOff, Check } from 'lucide-react'
+import { BellRing, BellOff } from 'lucide-react'
 import { useLanguage } from '@/lib/i18n'
 
 type PushState = 'loading' | 'unsupported' | 'ios-install' | 'default' | 'granted' | 'denied'
@@ -137,37 +137,7 @@ export function AlertNotifier({ alertIds }: { alertIds: number[] | undefined }) 
     }
   }
 
-  const runTest = async () => {
-    playAlertSound()
-    setBusy(true)
-    try {
-      await subscribe()
-      await fetch('/api/push/test', { method: 'POST' })
-    } catch {
-      // Le son a deja ete joue ; la notification systeme est un bonus.
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  if (state === 'loading' || state === 'unsupported') return null
-
-  if (state === 'granted') {
-    return (
-      <div className="flex w-full items-center gap-2 rounded-xl bg-success/10 px-3.5 py-2.5 text-sm text-success">
-        <Check className="h-4 w-4 shrink-0" aria-hidden />
-        <span className="flex-1">{t.home.notifOn}</span>
-        <button
-          type="button"
-          onClick={runTest}
-          disabled={busy}
-          className="min-h-11 rounded-lg px-2 text-xs font-medium underline underline-offset-2 disabled:opacity-60"
-        >
-          {t.home.notifTest}
-        </button>
-      </div>
-    )
-  }
+  if (state === 'loading' || state === 'unsupported' || state === 'granted') return null
 
   if (state === 'denied' || state === 'ios-install') {
     return (

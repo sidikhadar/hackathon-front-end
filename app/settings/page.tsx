@@ -14,6 +14,7 @@
 'use client'
 
 import { useState } from 'react'
+import Image from 'next/image'
 import { useRouter } from 'next/navigation'
 import {
   Bell,
@@ -236,11 +237,24 @@ export default function SettingsPage() {
 
           <div className="mx-auto my-4 h-px w-16 bg-white/10" />
 
-          <p className="text-xs text-muted-foreground">{s.developedBy}</p>
-          <p className="mt-1 font-display text-base font-semibold tracking-wide text-coral">
-            {s.startup}
-          </p>
-          <p className="mt-1 text-sm text-foreground">{s.founder}</p>
+          <div className="flex items-center justify-center gap-4 text-start">
+            <span className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-white p-1.5 shadow-md">
+              <Image
+                src="/images/hybrids-tech-logo.jpeg"
+                alt="Logo HYBRIDS TECH"
+                width={160}
+                height={160}
+                className="h-full w-full object-contain"
+              />
+            </span>
+            <div className="flex min-w-0 flex-col">
+              <p className="text-xs text-muted-foreground">{s.developedBy}</p>
+              <p className="mt-1 font-display text-base font-semibold tracking-wide text-coral">
+                {s.startup}
+              </p>
+              <p className="mt-1 text-sm text-foreground">{s.founder}</p>
+            </div>
+          </div>
 
           <p className="mt-5 text-[11px] leading-relaxed text-muted-foreground">
             {s.rights}

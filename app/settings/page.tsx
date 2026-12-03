@@ -166,18 +166,10 @@ export default function SettingsPage() {
           <Row
             icon={Bell}
             label={s.notifications}
-            sub={
-              push.state === 'denied'
-                ? t.home.notifDenied
-                : push.state === 'ios-install'
-                  ? t.home.notifIos
-                  : s.notificationsSub
-            }
-            wrapSub={push.state === 'denied' || push.state === 'ios-install'}
             right={
               <Toggle
-                on={push.state === 'granted'}
-                onToggle={() => void push.enable()}
+                on={push.on}
+                onToggle={push.toggle}
                 label={s.notifications}
               />
             }
@@ -266,13 +258,15 @@ export default function SettingsPage() {
           <div className="mx-auto my-4 h-px w-16 bg-white/10" />
 
           <div className="flex items-center justify-center gap-4 text-start">
-            <Image
-              src="/images/hybrids-tech-logo.jpeg"
-              alt="Logo HYBRIDS TECH"
-              width={1206}
-              height={1160}
-              className="h-auto w-24 shrink-0"
-            />
+            <div className="card-premium flex h-24 w-28 shrink-0 items-center justify-center rounded-2xl p-3 shadow-lg">
+              <Image
+                src="/images/hybrids-tech-logo-dark.png"
+                alt="Logo HYBRIDS TECH"
+                width={913}
+                height={704}
+                className="h-auto w-full"
+              />
+            </div>
             <div className="flex min-w-0 flex-col">
               <p className="text-xs text-muted-foreground">{s.developedBy}</p>
               <p className="mt-1 font-display text-base font-semibold tracking-wide text-coral">

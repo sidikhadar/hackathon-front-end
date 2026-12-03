@@ -116,29 +116,45 @@ export function AlertNotifier({ alertIds }: { alertIds: number[] | undefined }) 
   return null
 }
 
+async function currentSubscription() {
+  const reg = await navigator.serviceWorker.getRegistration('/sw.js')
+  return (await reg?.pushManager.getSubscription()) ?? null
+}
+
 /** Permission des notifications, utilisee dans Parametres. Le son est joue des l'activation pour tester. */
 export function usePushPermission() {
   const [state, setState] = useState<PushState>('loading')
+  const [on, setOn] = useState(false)
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
-    setState(detectState())
+    const s = detectState()
+    setState(s)
+    if (s === 'granted') {
+      currentSubscription()
+        .then((sub) => setOn(sub !== null))
+        .catch(() => setOn(false))
+    }
   }, [])
 
   const enable = async () => {
     getAudio()?.resume()
-    if (state === 'granted') {
-      playAlertSound()
+    playAlertSound()
+    // Browsers block the permission prompt inside an embedded preview, so open the app in its own tab.
+    if (window.self !== window.top) {
+      window.open(window.location.href, '_blank', 'noopener')
       return
     }
-    if (state !== 'default') return
     setBusy(true)
     try {
-      const perm = await Notification.requestPermission()
+      const perm =
+        Notification.permission === 'granted'
+          ? 'granted'
+          : await Notification.requestPermission()
       setState(perm as PushState)
       if (perm === 'granted') {
-        playAlertSound()
         await subscribe()
+        setOn(true)
       }
     } catch {
       setState(detectState())
@@ -147,5 +163,30 @@ export function usePushPermission() {
     }
   }
 
-  return { state, busy, enable }
+  const disable = async () => {
+    setBusy(true)
+    try {
+      const sub = await currentSubscription()
+      if (sub) {
+        await fetch('/api/push', {
+          method: 'DELETE',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ endpoint: sub.endpoint }),
+        })
+        await sub.unsubscribe()
+      }
+    } catch {
+      // ignore: the toggle still reflects the user's choice
+    } finally {
+      setOn(false)
+      setBusy(false)
+    }
+  }
+
+  const toggle = () => {
+    if (busy) return
+    void (on ? disable() : enable())
+  }
+
+  return { state, on, busy, toggle, enable }
 }

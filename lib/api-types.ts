@@ -59,7 +59,10 @@ export type ProfileStats = {
   neighborsNearby: number
 }
 
-export type ProfileWithStats = Profile & { stats: ProfileStats }
+export type ProfileWithStats = Profile & {
+  stats: ProfileStats
+  isAdmin?: boolean
+}
 
 export type HistoryItem = {
   id: number

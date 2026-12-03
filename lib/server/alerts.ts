@@ -1,7 +1,13 @@
 import 'server-only'
 import { and, desc, eq, gte, inArray, sql } from 'drizzle-orm'
 import { db } from '@/lib/db'
-import { alert, alertResponse, profile, user } from '@/lib/db/schema'
+import {
+  alert,
+  alertResponse,
+  profile,
+  responseLog,
+  user,
+} from '@/lib/db/schema'
 import { distanceMeters, NEARBY_RADIUS_M } from '@/lib/geo'
 import { HttpError } from '@/lib/server/session'
 import type {
@@ -76,6 +82,7 @@ const alertColumns = {
   lat: alert.lat,
   lng: alert.lng,
   note: alert.note,
+  reachM: alert.reachM,
   createdAt: alert.createdAt,
   resolvedAt: alert.resolvedAt,
   victimName: user.name,
@@ -124,15 +131,17 @@ function toSummary(
 /** Alertes actives des autres utilisateurs dans le rayon du voisin. */
 export async function listNearbyAlerts(viewerId: string) {
   const since = new Date(Date.now() - ACTIVE_WINDOW_MS)
-  const viewerPos = await getUserPosition(viewerId)
-  const rows = await db
-    .select(alertColumns)
-    .from(alert)
-    .innerJoin(user, eq(user.id, alert.userId))
-    .leftJoin(profile, eq(profile.userId, alert.userId))
-    .where(and(eq(alert.status, 'active'), gte(alert.createdAt, since)))
-    .orderBy(desc(alert.createdAt))
-    .limit(100)
+  const [viewerPos, rows] = await Promise.all([
+    getUserPosition(viewerId),
+    db
+      .select(alertColumns)
+      .from(alert)
+      .innerJoin(user, eq(user.id, alert.userId))
+      .leftJoin(profile, eq(profile.userId, alert.userId))
+      .where(and(eq(alert.status, 'active'), gte(alert.createdAt, since)))
+      .orderBy(desc(alert.createdAt))
+      .limit(100),
+  ])
 
   const others = rows.filter((r) => r.userId !== viewerId)
   const ids = others.map((r) => r.id)
@@ -141,11 +150,12 @@ export async function listNearbyAlerts(viewerId: string) {
     myResponses(viewerId, ids),
   ])
 
+  const reachById = new Map(others.map((r) => [r.id, Math.max(r.reachM, NEARBY_RADIUS_M)]))
   return others
     .map((r) =>
       toSummary(r, viewerId, viewerPos, counts.get(r.id) ?? 0, mine.get(r.id) ?? null),
     )
-    .filter((a) => a.distanceM == null || a.distanceM <= NEARBY_RADIUS_M)
+    .filter((a) => a.distanceM == null || a.distanceM <= reachById.get(a.id)!)
     .sort((a, b) => (a.distanceM ?? Infinity) - (b.distanceM ?? Infinity))
 }
 
@@ -269,29 +279,31 @@ export async function createAlert(
   input: { type: string; lat?: number | null; lng?: number | null; note?: string },
 ) {
   // Une alerte active a la fois : on renvoie celle qui existe deja.
-  const existing = await getMyActiveAlertId(userId)
-  if (existing) return { id: existing, created: false }
-
   const hourAgo = new Date(Date.now() - 60 * 60 * 1000)
-  const [{ n }] = await db
-    .select({ n: sql<number>`count(*)::int` })
-    .from(alert)
-    .where(and(eq(alert.userId, userId), gte(alert.createdAt, hourAgo)))
+  const [existing, [{ n }]] = await Promise.all([
+    getMyActiveAlertId(userId),
+    db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(alert)
+      .where(and(eq(alert.userId, userId), gte(alert.createdAt, hourAgo))),
+  ])
+  if (existing) return { id: existing, created: false }
   if (n >= MAX_ALERTS_PER_HOUR) throw new HttpError(429, 'too_many_alerts')
 
   const lat = input.lat ?? null
   const lng = input.lng ?? null
-  const [row] = await db
-    .insert(alert)
-    .values({ userId, type: input.type, lat, lng, note: input.note || null })
-    .returning({ id: alert.id })
-
-  if (lat != null && lng != null) {
-    await db
-      .update(profile)
-      .set({ lat, lng, locationUpdatedAt: new Date() })
-      .where(eq(profile.userId, userId))
-  }
+  const [[row]] = await Promise.all([
+    db
+      .insert(alert)
+      .values({ userId, type: input.type, lat, lng, note: input.note || null })
+      .returning({ id: alert.id }),
+    lat != null && lng != null
+      ? db
+          .update(profile)
+          .set({ lat, lng, locationUpdatedAt: new Date() })
+          .where(eq(profile.userId, userId))
+      : null,
+  ])
   return { id: row.id, created: true }
 }
 
@@ -309,14 +321,34 @@ export async function respondToAlert(
   userId: string,
   input: { status?: ResponseStatus; lat?: number | null; lng?: number | null },
 ) {
-  const row = await loadAlert(alertId)
+  const [row, [existing]] = await Promise.all([
+    loadAlert(alertId),
+    db
+      .select({ status: alertResponse.status })
+      .from(alertResponse)
+      .where(
+        and(eq(alertResponse.alertId, alertId), eq(alertResponse.userId, userId)),
+      )
+      .limit(1),
+  ])
   if (row.userId === userId) throw new HttpError(400, 'own_alert')
   if (!isLive(row)) throw new HttpError(409, 'alert_closed')
 
   const now = new Date()
   const lat = input.lat ?? null
   const lng = input.lng ?? null
-  await db
+
+  const action = input.status ?? 'coming'
+  const shouldLog =
+    !existing || (input.status && input.status !== existing.status)
+
+  await Promise.all([
+    shouldLog ? logResponse(alertId, userId, action, lat, lng) : null,
+    upsertResponse(),
+  ])
+
+  function upsertResponse() {
+    return db
     .insert(alertResponse)
     .values({ alertId, userId, status: input.status ?? 'coming', lat, lng })
     .onConflictDoUpdate({
@@ -327,35 +359,66 @@ export async function respondToAlert(
         updatedAt: now,
       },
     })
+  }
 }
 
 export async function cancelResponse(alertId: number, userId: string) {
-  await db
+  const deleted = await db
     .delete(alertResponse)
     .where(
       and(eq(alertResponse.alertId, alertId), eq(alertResponse.userId, userId)),
     )
+    .returning({ lat: alertResponse.lat, lng: alertResponse.lng })
+  if (deleted.length > 0) {
+    await logResponse(alertId, userId, 'cancelled', deleted[0].lat, deleted[0].lng)
+  }
+}
+
+/** Trace permanente pour l'admin : nom et telephone copies au moment de l'action. */
+async function logResponse(
+  alertId: number,
+  userId: string,
+  action: string,
+  lat: number | null,
+  lng: number | null,
+) {
+  const [who] = await db
+    .select({ name: user.name, phone: profile.phone })
+    .from(user)
+    .leftJoin(profile, eq(profile.userId, user.id))
+    .where(eq(user.id, userId))
+    .limit(1)
+  await db.insert(responseLog).values({
+    alertId,
+    userId,
+    name: who?.name ?? '?',
+    phone: who?.phone ?? null,
+    action,
+    lat,
+    lng,
+  })
 }
 
 export async function listHistory(userId: string): Promise<HistoryItem[]> {
-  const own = await db
-    .select(alertColumns)
-    .from(alert)
-    .innerJoin(user, eq(user.id, alert.userId))
-    .leftJoin(profile, eq(profile.userId, alert.userId))
-    .where(eq(alert.userId, userId))
-    .orderBy(desc(alert.createdAt))
-    .limit(50)
-
-  const helped = await db
-    .select(alertColumns)
-    .from(alertResponse)
-    .innerJoin(alert, eq(alert.id, alertResponse.alertId))
-    .innerJoin(user, eq(user.id, alert.userId))
-    .leftJoin(profile, eq(profile.userId, alert.userId))
-    .where(eq(alertResponse.userId, userId))
-    .orderBy(desc(alert.createdAt))
-    .limit(50)
+  const [own, helped] = await Promise.all([
+    db
+      .select(alertColumns)
+      .from(alert)
+      .innerJoin(user, eq(user.id, alert.userId))
+      .leftJoin(profile, eq(profile.userId, alert.userId))
+      .where(eq(alert.userId, userId))
+      .orderBy(desc(alert.createdAt))
+      .limit(50),
+    db
+      .select(alertColumns)
+      .from(alertResponse)
+      .innerJoin(alert, eq(alert.id, alertResponse.alertId))
+      .innerJoin(user, eq(user.id, alert.userId))
+      .leftJoin(profile, eq(profile.userId, alert.userId))
+      .where(eq(alertResponse.userId, userId))
+      .orderBy(desc(alert.createdAt))
+      .limit(50),
+  ])
 
   const counts = await countResponders([...own, ...helped].map((r) => r.id))
   const toItem = (r: AlertRow, role: HistoryItem['role']): HistoryItem => ({

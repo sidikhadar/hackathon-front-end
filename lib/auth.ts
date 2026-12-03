@@ -39,6 +39,8 @@ export const auth = betterAuth({
   session: {
     expiresIn: 60 * 60 * 24 * 30, // 30 jours : app d'urgence, on reste connecte
     updateAge: 60 * 60 * 24,
+    // Avoids one database round trip per API call (admin role is still checked in the DB).
+    cookieCache: { enabled: true, maxAge: 5 * 60 },
   },
   ...(process.env.NODE_ENV === 'development'
     ? {

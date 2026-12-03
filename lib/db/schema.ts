@@ -84,6 +84,7 @@ export const alert = pgTable('alert', {
   lat: doublePrecision('lat'),
   lng: doublePrecision('lng'),
   note: text('note'),
+  reachM: integer('reachM').notNull().default(5000),
   createdAt: timestamp('createdAt').notNull().defaultNow(),
   resolvedAt: timestamp('resolvedAt'),
 })
@@ -98,4 +99,35 @@ export const alertResponse = pgTable('alert_response', {
   lng: doublePrecision('lng'),
   createdAt: timestamp('createdAt').notNull().defaultNow(),
   updatedAt: timestamp('updatedAt').notNull().defaultNow(),
+})
+
+// Journal permanent (jamais supprime) de chaque reponse a une alerte, pour
+// l'administration. Nom et telephone sont copies au moment de l'action.
+// action: coming | arrived | cancelled
+export const responseLog = pgTable('response_log', {
+  id: serial('id').primaryKey(),
+  alertId: integer('alertId').notNull(),
+  userId: text('userId').notNull(),
+  name: text('name').notNull(),
+  phone: text('phone'),
+  action: text('action').notNull(),
+  lat: doublePrecision('lat'),
+  lng: doublePrecision('lng'),
+  createdAt: timestamp('createdAt').notNull().defaultNow(),
+})
+
+// Abonnement Web Push d'un appareil (un utilisateur peut en avoir plusieurs).
+export const pushSubscription = pgTable('push_subscription', {
+  id: serial('id').primaryKey(),
+  userId: text('userId').notNull(),
+  endpoint: text('endpoint').notNull().unique(),
+  p256dh: text('p256dh').notNull(),
+  auth: text('auth').notNull(),
+  createdAt: timestamp('createdAt').notNull().defaultNow(),
+})
+
+// Secrets generes par le serveur (ex: cles VAPID pour les notifications).
+export const appSecret = pgTable('app_secret', {
+  key: text('key').primaryKey(),
+  value: text('value').notNull(),
 })

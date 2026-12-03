@@ -23,9 +23,13 @@ import {
   MapPin,
   Menu,
   Settings,
+  ShieldCheck,
   User,
   X,
 } from 'lucide-react'
+import useSWR from 'swr'
+import { fetcher } from '@/lib/api-client'
+import type { ProfileWithStats } from '@/lib/api-types'
 import { Emblem } from '@/components/emblem'
 import { LanguageSwitcher } from '@/components/language-switcher'
 import { useLanguage } from '@/lib/i18n'
@@ -38,6 +42,7 @@ export function HomeHeader({ location }: { location?: string }) {
   const [menuOpen, setMenuOpen] = useState(false) // tiroir lateral ouvert ?
   const [logoutOpen, setLogoutOpen] = useState(false) // modale de deconnexion ?
   const [loggingOut, setLoggingOut] = useState(false)
+  const { data: me } = useSWR<ProfileWithStats>('/api/profile', fetcher)
 
   async function confirmLogout() {
     setLoggingOut(true)
@@ -72,6 +77,16 @@ export function HomeHeader({ location }: { location?: string }) {
       sub: t.menu.historySub,
       href: '/history',
     },
+    ...(me?.isAdmin
+      ? [
+          {
+            icon: ShieldCheck,
+            label: t.menu.admin,
+            sub: t.menu.adminSub,
+            href: '/admin',
+          },
+        ]
+      : []),
   ]
 
   function go(href: string) {

@@ -137,6 +137,19 @@ export function AlertNotifier({ alertIds }: { alertIds: number[] | undefined }) 
     }
   }
 
+  const runTest = async () => {
+    playAlertSound()
+    setBusy(true)
+    try {
+      await subscribe()
+      await fetch('/api/push/test', { method: 'POST' })
+    } catch {
+      // Le son a deja ete joue ; la notification systeme est un bonus.
+    } finally {
+      setBusy(false)
+    }
+  }
+
   if (state === 'loading' || state === 'unsupported') return null
 
   if (state === 'granted') {
@@ -146,8 +159,9 @@ export function AlertNotifier({ alertIds }: { alertIds: number[] | undefined }) 
         <span className="flex-1">{t.home.notifOn}</span>
         <button
           type="button"
-          onClick={playAlertSound}
-          className="min-h-11 rounded-lg px-2 text-xs font-medium underline underline-offset-2"
+          onClick={runTest}
+          disabled={busy}
+          className="min-h-11 rounded-lg px-2 text-xs font-medium underline underline-offset-2 disabled:opacity-60"
         >
           {t.home.notifTest}
         </button>

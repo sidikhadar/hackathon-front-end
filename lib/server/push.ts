@@ -2,8 +2,8 @@ import 'server-only'
 import webpush from 'web-push'
 import { and, eq, inArray, isNotNull, ne } from 'drizzle-orm'
 import { db } from '@/lib/db'
-import { appSecret, profile, pushSubscription, user } from '@/lib/db/schema'
-import { distanceMeters, NEARBY_RADIUS_M } from '@/lib/geo'
+import { alert, appSecret, profile, pushSubscription, user } from '@/lib/db/schema'
+import { distanceMeters } from '@/lib/geo'
 
 type VapidKeys = { publicKey: string; privateKey: string }
 
@@ -56,7 +56,58 @@ export async function deleteSubscription(userId: string, endpoint: string) {
     )
 }
 
-/** Envoie une notification a tous les voisins dans le rayon de l'alerte. */
+/** Paliers de recherche : on elargit tant qu'il n'y a pas assez de voisins joignables. */
+const REACH_STEPS_M = [350, 1000, 3000, 5000, 10_000, 25_000, 50_000, 100_000, 250_000, 500_000, 1_000_000]
+const MIN_REACHABLE = 3
+
+type Sub = typeof pushSubscription.$inferSelect
+
+async function sendPush(
+  subs: Sub[],
+  build: (s: Sub) => { title: string; body: string; url: string; tag: string },
+) {
+  if (subs.length === 0) return 0
+  const keys = await getVapidKeys()
+  webpush.setVapidDetails('mailto:contact@jiran.mr', keys.publicKey, keys.privateKey)
+  const expired: number[] = []
+  let sent = 0
+  await Promise.all(
+    subs.map(async (s) => {
+      try {
+        await webpush.sendNotification(
+          { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
+          JSON.stringify(build(s)),
+          { TTL: 60 * 60, urgency: 'high' },
+        )
+        sent++
+      } catch (err) {
+        const status = (err as { statusCode?: number }).statusCode
+        if (status === 404 || status === 410) expired.push(s.id)
+        else console.error('[push] send failed', status)
+      }
+    }),
+  )
+  if (expired.length > 0) {
+    await db.delete(pushSubscription).where(inArray(pushSubscription.id, expired))
+  }
+  return sent
+}
+
+/** Notification d'essai envoyee uniquement aux appareils de l'utilisateur. */
+export async function sendTestPush(userId: string) {
+  const subs = await db.select().from(pushSubscription).where(eq(pushSubscription.userId, userId))
+  return sendPush(subs, () => ({
+    title: "ALERTE · Test a besoin d'aide",
+    body: 'À 120 m de vous — يحتاج إلى مساعدة (test)',
+    url: '/home',
+    tag: 'alert-test',
+  }))
+}
+
+/**
+ * Envoie l'alerte aux voisins les plus proches : on commence a 350 m et on
+ * elargit le rayon jusqu'a trouver assez de voisins joignables (max 1000 km).
+ */
 export async function notifyNeighbors(params: {
   alertId: number
   senderId: string
@@ -87,46 +138,37 @@ export async function notifyNeighbors(params: {
     .from(profile)
     .where(and(ne(profile.userId, senderId), isNotNull(profile.lat), isNotNull(profile.lng)))
 
-  const nearby = neighbors
+  const maxReach = REACH_STEPS_M[REACH_STEPS_M.length - 1]
+  const candidates = neighbors
     .map((n) => ({ userId: n.userId, d: distanceMeters(origin, { lat: n.lat!, lng: n.lng! }) }))
-    .filter((n) => n.d <= NEARBY_RADIUS_M)
-  if (nearby.length === 0) return
+    .filter((n) => n.d <= maxReach)
+  if (candidates.length === 0) return
 
-  const distanceByUser = new Map(nearby.map((n) => [n.userId, n.d]))
-  const subs = await db
+  const distanceByUser = new Map(candidates.map((n) => [n.userId, n.d]))
+  const allSubs = await db
     .select()
     .from(pushSubscription)
     .where(inArray(pushSubscription.userId, [...distanceByUser.keys()]))
-  if (subs.length === 0) return
+  const reachableUsers = [...new Set(allSubs.map((s) => s.userId))]
+    .map((id) => distanceByUser.get(id)!)
+    .sort((a, b) => a - b)
+  if (reachableUsers.length === 0) return
 
-  const keys = await getVapidKeys()
-  webpush.setVapidDetails('mailto:contact@jiran.mr', keys.publicKey, keys.privateKey)
+  const enough = Math.min(MIN_REACHABLE, reachableUsers.length)
+  const farthestNeeded = reachableUsers[enough - 1]
+  const reach = REACH_STEPS_M.find((step) => step >= farthestNeeded) ?? maxReach
 
-  const expired: number[] = []
-  await Promise.all(
-    subs.map(async (s) => {
-      const d = distanceByUser.get(s.userId) ?? 0
-      const where = d < 1000 ? `${d} m` : `${(d / 1000).toFixed(1)} km`
-      const payload = JSON.stringify({
-        title: `ALERTE · ${firstName} a besoin d'aide`,
-        body: `À ${where} de vous — يحتاج إلى مساعدة`,
-        url: `/alerts/${alertId}`,
-        tag: `alert-${alertId}`,
-      })
-      try {
-        await webpush.sendNotification(
-          { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
-          payload,
-          { TTL: 60 * 60, urgency: 'high' },
-        )
-      } catch (err) {
-        const status = (err as { statusCode?: number }).statusCode
-        if (status === 404 || status === 410) expired.push(s.id)
-        else console.error('[push] send failed', status)
-      }
-    }),
-  )
-  if (expired.length > 0) {
-    await db.delete(pushSubscription).where(inArray(pushSubscription.id, expired))
-  }
+  await db.update(alert).set({ reachM: reach }).where(eq(alert.id, alertId))
+
+  const subs = allSubs.filter((s) => distanceByUser.get(s.userId)! <= reach)
+  await sendPush(subs, (s) => {
+    const d = distanceByUser.get(s.userId) ?? 0
+    const where = d < 1000 ? `${d} m` : `${(d / 1000).toFixed(1)} km`
+    return {
+      title: `ALERTE · ${firstName} a besoin d'aide`,
+      body: `À ${where} de vous — يحتاج إلى مساعدة`,
+      url: `/alerts/${alertId}`,
+      tag: `alert-${alertId}`,
+    }
+  })
 }

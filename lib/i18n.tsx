@@ -170,7 +170,7 @@ const TRANSLATIONS = {
       notifEnable: 'Activer les notifications',
       notifSub: 'Son + alerte quand un voisin a besoin d’aide',
       notifOn: 'Notifications activées',
-      notifTest: 'Tester le son',
+      notifTest: 'Tester son + notification',
       notifDenied:
         'Notifications bloquées. Autorisez-les dans les réglages du navigateur pour ce site.',
       notifIos:
@@ -535,7 +535,7 @@ const TRANSLATIONS = {
       notifEnable: 'تفعيل الإشعارات',
       notifSub: 'صوت وتنبيه عندما يحتاج جار إلى المساعدة',
       notifOn: 'الإشعارات مفعّلة',
-      notifTest: 'تجربة الصوت',
+      notifTest: 'تجربة الصوت والإشعار',
       notifDenied: 'الإشعارات محظورة. اسمح بها في إعدادات المتصفح لهذا الموقع.',
       notifIos:
         'على الآيفون: اضغط مشاركة ثم «إضافة إلى الشاشة الرئيسية»، افتح التطبيق من الأيقونة، ثم فعّل الإشعارات.',

@@ -82,6 +82,7 @@ const alertColumns = {
   lat: alert.lat,
   lng: alert.lng,
   note: alert.note,
+  reachM: alert.reachM,
   createdAt: alert.createdAt,
   resolvedAt: alert.resolvedAt,
   victimName: user.name,
@@ -147,11 +148,12 @@ export async function listNearbyAlerts(viewerId: string) {
     myResponses(viewerId, ids),
   ])
 
+  const reachById = new Map(others.map((r) => [r.id, Math.max(r.reachM, NEARBY_RADIUS_M)]))
   return others
     .map((r) =>
       toSummary(r, viewerId, viewerPos, counts.get(r.id) ?? 0, mine.get(r.id) ?? null),
     )
-    .filter((a) => a.distanceM == null || a.distanceM <= NEARBY_RADIUS_M)
+    .filter((a) => a.distanceM == null || a.distanceM <= reachById.get(a.id)!)
     .sort((a, b) => (a.distanceM ?? Infinity) - (b.distanceM ?? Infinity))
 }
 

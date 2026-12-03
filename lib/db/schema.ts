@@ -84,6 +84,7 @@ export const alert = pgTable('alert', {
   lat: doublePrecision('lat'),
   lng: doublePrecision('lng'),
   note: text('note'),
+  reachM: integer('reachM').notNull().default(5000),
   createdAt: timestamp('createdAt').notNull().defaultNow(),
   resolvedAt: timestamp('resolvedAt'),
 })

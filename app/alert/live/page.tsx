@@ -59,6 +59,7 @@ function LiveAlertContent() {
   const params = useSearchParams()
   const { t } = useLanguage()
   const [resolving, setResolving] = useState(false)
+  const [confirmOpen, setConfirmOpen] = useState(false)
 
   // Sans ?id, on retrouve l'alerte active de l'utilisateur.
   const { data: list } = useSWR<{ myActiveId: number | null }>(
@@ -242,19 +243,74 @@ function LiveAlertContent() {
         <div className="mt-auto border-t border-border py-4">
           <Button
             size="lg"
-            onClick={handleResolve}
+            onClick={() => setConfirmOpen(true)}
             disabled={resolving || alert.status !== 'active'}
             className="h-14 w-full rounded-2xl bg-success text-base font-semibold text-primary-foreground hover:bg-success/90"
           >
-            {resolving ? (
-              <Loader2 className="h-5 w-5 animate-spin" />
-            ) : (
-              <ShieldCheck className="h-5 w-5" />
-            )}
+            <ShieldCheck className="h-5 w-5" />
             {t.live.resolved}
           </Button>
         </div>
       </div>
+
+      {confirmOpen && (
+        <div className="fixed inset-0 z-[1000] flex items-end justify-center sm:items-center">
+          <button
+            type="button"
+            aria-label={t.live.confirmNo}
+            onClick={() => !resolving && setConfirmOpen(false)}
+            className="absolute inset-0 bg-black/60 backdrop-blur-sm motion-safe:animate-in motion-safe:fade-in"
+          />
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="confirm-safe-title"
+            aria-describedby="confirm-safe-text"
+            className="relative w-full max-w-[440px] rounded-t-3xl border border-border bg-card px-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-6 text-center shadow-2xl motion-safe:animate-in motion-safe:slide-in-from-bottom-8 sm:rounded-3xl"
+          >
+            <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-success/15 text-success">
+              <ShieldCheck className="h-7 w-7" />
+            </span>
+            <h2
+              id="confirm-safe-title"
+              className="mt-4 text-balance font-display text-xl font-semibold text-foreground"
+            >
+              {t.live.confirmTitle}
+            </h2>
+            <p
+              id="confirm-safe-text"
+              className="mt-2 text-pretty text-sm leading-relaxed text-muted-foreground"
+            >
+              {t.live.confirmText}
+            </p>
+            <div className="mt-6 flex flex-col gap-3">
+              <Button
+                size="lg"
+                onClick={handleResolve}
+                disabled={resolving}
+                className="h-14 w-full rounded-2xl bg-success text-base font-semibold text-primary-foreground hover:bg-success/90"
+              >
+                {resolving ? (
+                  <Loader2 className="h-5 w-5 animate-spin" />
+                ) : (
+                  <Check className="h-5 w-5" />
+                )}
+                {t.live.confirmYes}
+              </Button>
+              <Button
+                size="lg"
+                variant="outline"
+                autoFocus
+                onClick={() => setConfirmOpen(false)}
+                disabled={resolving}
+                className="h-14 w-full rounded-2xl text-base font-semibold"
+              >
+                {t.live.confirmNo}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </AppShell>
   )
 }

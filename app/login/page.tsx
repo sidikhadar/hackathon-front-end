@@ -48,7 +48,11 @@ export default function LoginPage() {
       })
       if (authError) {
         setError(
-          authError.status === 429 ? t.errors.tooMany : t.errors.invalidCredentials,
+          authError.code === 'ACCOUNT_BANNED' || authError.message === 'banned'
+            ? t.errors.banned
+            : authError.status === 429
+              ? t.errors.tooMany
+              : t.errors.invalidCredentials,
         )
         setLoading(false)
         return

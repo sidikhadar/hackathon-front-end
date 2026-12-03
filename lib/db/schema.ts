@@ -15,6 +15,8 @@ export const user = pgTable('user', {
   email: text('email').notNull().unique(),
   emailVerified: boolean('emailVerified').notNull().default(false),
   image: text('image'),
+  role: text('role'),
+  banned: boolean('banned').default(false),
   createdAt: timestamp('createdAt').notNull().defaultNow(),
   updatedAt: timestamp('updatedAt').notNull().defaultNow(),
 })
@@ -113,6 +115,16 @@ export const responseLog = pgTable('response_log', {
   action: text('action').notNull(),
   lat: doublePrecision('lat'),
   lng: doublePrecision('lng'),
+  createdAt: timestamp('createdAt').notNull().defaultNow(),
+})
+
+// Signalement d'une fausse alerte (un seul par personne et par alerte).
+export const alertReport = pgTable('alert_report', {
+  id: serial('id').primaryKey(),
+  alertId: integer('alertId').notNull(),
+  reporterId: text('reporterId').notNull(),
+  reportedUserId: text('reportedUserId').notNull(),
+  reason: text('reason'),
   createdAt: timestamp('createdAt').notNull().defaultNow(),
 })
 

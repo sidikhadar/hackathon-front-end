@@ -23,6 +23,7 @@ import {
 import { AppShell } from '@/components/app-shell'
 import { AuthTopBar } from '@/components/auth-topbar'
 import { ExternalNavLinks } from '@/components/external-nav-links'
+import { ReportAlertButton } from '@/components/report-alert-button'
 import { Button } from '@/components/ui/button'
 import { useLanguage } from '@/lib/i18n'
 import { ApiError, fetcher, getCurrentPosition, post } from '@/lib/api-client'
@@ -239,6 +240,8 @@ export default function AlertDetailPage({
           </div>
         </>
       )}
+
+      <ReportAlertButton alertId={alert.id} />
     </AppShell>
   )
 }

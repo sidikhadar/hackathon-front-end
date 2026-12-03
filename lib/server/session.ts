@@ -17,6 +17,7 @@ export class HttpError extends Error {
 export async function requireUser() {
   const session = await auth.api.getSession({ headers: await headers() })
   if (!session?.user) throw new HttpError(401, 'unauthorized')
+  if (session.user.banned) throw new HttpError(403, 'banned')
   return session.user
 }
 

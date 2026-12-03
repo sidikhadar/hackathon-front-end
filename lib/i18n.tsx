@@ -51,6 +51,7 @@ const TRANSLATIONS = {
       network: 'Connexion impossible. Vérifiez internet et réessayez.',
       generic: 'Une erreur est survenue. Réessayez.',
       tooMany: 'Trop de tentatives. Patientez une minute.',
+  banned: 'Ce compte a été banni suite à plusieurs signalements de fausses alertes.',
       codeInvalid: 'Code incorrect. Vérifiez le SMS et réessayez.',
       codeExpired: 'Code expiré ou trop d’essais. Demandez un nouveau code.',
       smsUnavailable: 'Envoi du SMS impossible pour le moment. Réessayez plus tard.',
@@ -399,6 +400,11 @@ const TRANSLATIONS = {
       away: 'à',
       cancel: "Annuler l'alerte",
       resolved: 'Je suis en sécurité',
+      confirmTitle: 'Vous êtes vraiment en sécurité ?',
+      confirmText:
+        "L'alerte sera clôturée pour tous les voisins. Confirmez seulement si le danger est passé.",
+      confirmYes: 'Oui, je suis en sécurité',
+      confirmNo: "Non, j'ai encore besoin d'aide",
     },
   },
 
@@ -420,6 +426,7 @@ const TRANSLATIONS = {
       network: 'تعذّر الاتصال. تحقق من الإنترنت وأعد المحاولة.',
       generic: 'حدث خطأ. أعد المحاولة.',
       tooMany: 'محاولات كثيرة. انتظر دقيقة.',
+  banned: 'تم حظر هذا الحساب بسبب عدة بلاغات عن تنبيهات كاذبة.',
       codeInvalid: 'رمز غير صحيح. تحقق من الرسالة وأعد المحاولة.',
       codeExpired: 'انتهت صلاحية الرمز أو نفدت المحاولات. اطلب رمزًا جديدًا.',
       smsUnavailable: 'تعذّر إرسال الرسالة حاليًا. أعد المحاولة لاحقًا.',
@@ -756,6 +763,11 @@ const TRANSLATIONS = {
       away: 'على بعد',
       cancel: 'إلغاء التنبيه',
       resolved: 'أنا في أمان',
+      confirmTitle: 'هل أنت حقاً في أمان؟',
+      confirmText:
+        'سيتم إغلاق التنبيه لجميع الجيران. أكّد فقط إذا زال الخطر.',
+      confirmYes: 'نعم، أنا في أمان',
+      confirmNo: 'لا، ما زلت بحاجة للمساعدة',
     },
   },
 } as const

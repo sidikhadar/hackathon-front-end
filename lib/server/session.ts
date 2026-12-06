@@ -15,7 +15,10 @@ export class HttpError extends Error {
 
 /** Retourne l'utilisateur connecte ou leve une 401. Seule source d'autorisation. */
 export async function requireUser() {
-  const session = await auth.api.getSession({ headers: await headers() })
+  const session = await auth.api.getSession({
+    headers: await headers(),
+    query: { disableCookieCache: true },
+  })
   if (!session?.user) throw new HttpError(401, 'unauthorized')
   if (session.user.banned) throw new HttpError(403, 'banned')
   return session.user

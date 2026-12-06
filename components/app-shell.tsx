@@ -24,17 +24,6 @@ export function AppShell({
   return (
     // Fond global + centrage horizontal de la colonne mobile
     <div className="relative flex min-h-dvh w-full justify-center bg-background">
-      {/* --- Ambiance : halos flous fixes en arriere-plan (profondeur) --- */}
-      <div
-        aria-hidden
-        className="pointer-events-none fixed inset-0 overflow-hidden"
-      >
-        {/* Halo corail en haut (chaleur / urgence maitrisee) */}
-        <div className="absolute -top-24 left-1/2 h-72 w-72 -translate-x-1/2 rounded-full bg-coral/15 blur-[120px]" />
-        {/* Halo menthe en bas (rassurance) */}
-        <div className="absolute -bottom-32 left-1/4 h-72 w-72 rounded-full bg-success/10 blur-[130px]" />
-      </div>
-
       {/* --- Colonne principale (contenu reel de la page) --- */}
       <main
         className={cn(

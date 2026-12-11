@@ -7,7 +7,7 @@
 
 'use client'
 
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { useRouter } from 'next/navigation'
 import useSWR from 'swr'
 import {
@@ -17,6 +17,7 @@ import {
   Lock,
   MapPin,
   Phone,
+  Search,
   ShieldCheck,
 } from 'lucide-react'
 import { AdminModeration } from '@/components/admin-moderation'
@@ -181,6 +182,40 @@ function AlertCard({ item }: { item: AdminAlert }) {
   )
 }
 
+function AlertResults({ alerts, search }: { alerts: AdminAlert[]; search: string }) {
+  const { lang } = useLanguage()
+  const query = search.trim()
+  const [debouncedQuery, setDebouncedQuery] = useState(query)
+
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedQuery(query), 300)
+    return () => clearTimeout(timer)
+  }, [query])
+
+  const { data, error, isLoading } = useSWR<AdminAlert[]>(
+    debouncedQuery ? `/api/admin/alerts?q=${encodeURIComponent(debouncedQuery)}` : null,
+    fetcher,
+    { refreshInterval: 15000, shouldRetryOnError: false },
+  )
+  const results = query ? data : alerts
+
+  if (query && (query !== debouncedQuery || isLoading)) {
+    return <p role="status" className="mt-6 text-center text-sm text-muted-foreground">{lang === 'ar' ? 'جارٍ البحث…' : 'Recherche en cours…'}</p>
+  }
+  if (query && error) {
+    return <p role="alert" className="mt-6 text-center text-sm text-destructive">{lang === 'ar' ? 'تعذر البحث.' : 'Impossible de rechercher les alertes.'}</p>
+  }
+  if (!results?.length) {
+    return <p role="status" className="mt-6 text-center text-sm text-muted-foreground">{query ? (lang === 'ar' ? 'لا توجد نتائج.' : 'Aucun résultat pour cette recherche.') : (lang === 'ar' ? 'لا توجد تنبيهات.' : 'Aucune alerte.')}</p>
+  }
+
+  return (
+    <ul className="mt-6 flex flex-col gap-4 pb-6">
+      {results.map((item) => <AlertCard key={item.id} item={item} />)}
+    </ul>
+  )
+}
+
 const PIN_ERRORS: Record<string, { fr: string; ar: string }> = {
   invalid_pin: { fr: 'Code PIN incorrect.', ar: 'الرمز غير صحيح.' },
   too_many_attempts: {
@@ -269,8 +304,10 @@ export default function AdminPage() {
   )
   const locked = error?.status === 423
   const [view, setView] = useState<AdminView>('alerts')
+  const [search, setSearch] = useState('')
 
   async function lock() {
+    setSearch('')
     await del('/api/admin/unlock').catch(() => null)
     mutate()
   }
@@ -339,14 +376,31 @@ export default function AdminPage() {
             ))}
           </div>
 
+          <div className="mt-5 flex min-h-12 items-center gap-3 rounded-xl border border-border bg-card px-4">
+            <Search className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+            <label htmlFor="admin-search" className="sr-only">
+              {lang === 'ar' ? 'البحث بالاسم أو الرقم' : 'Rechercher par nom ou numéro'}
+            </label>
+            <input
+              id="admin-search"
+              type="search"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              maxLength={100}
+              placeholder={lang === 'ar' ? 'الاسم أو رقم الهاتف أو التنبيه' : 'Nom, téléphone ou n° d’alerte'}
+              className="min-w-0 flex-1 bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground"
+            />
+          </div>
+          {view !== 'alerts' && search.trim() && (
+            <p className="mt-2 text-xs text-muted-foreground">
+              {lang === 'ar' ? 'البحث ضمن العناصر المعروضة مؤخراً.' : 'Recherche parmi les éléments récents affichés.'}
+            </p>
+          )}
+
           {view === 'alerts' ? (
-            <ul className="mt-6 flex flex-col gap-4 pb-6">
-              {(data ?? []).map((item) => (
-                <AlertCard key={item.id} item={item} />
-              ))}
-            </ul>
+            <AlertResults alerts={data ?? []} search={search} />
           ) : (
-            <AdminModeration view={view} />
+            <AdminModeration view={view} search={search} />
           )}
         </>
       )}

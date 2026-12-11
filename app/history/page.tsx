@@ -52,10 +52,15 @@ function HistoryRow({ entry }: { entry: HistoryItem }) {
         <p className="truncate font-display text-base font-semibold text-foreground">
           {emergencyLabel(entry.type, lang)}
         </p>
-        <p className="mt-0.5 truncate text-sm text-muted-foreground">
+        <p className="mt-0.5 text-sm text-muted-foreground">
           {entry.role === 'victim' ? t.history.roleVictim : t.history.roleResponder}
-          {entry.neighborhood ? ` · ${entry.neighborhood}` : ''}
+          {' · '}{entry.victimName}
         </p>
+        {entry.note && (
+          <p className="mt-2 break-words whitespace-pre-wrap text-sm text-foreground">
+            {entry.note}
+          </p>
+        )}
         <p className="mt-0.5 text-xs text-muted-foreground/80">
           {formatDate(entry.createdAt, lang)}
         </p>

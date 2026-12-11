@@ -70,6 +70,6 @@ export type HistoryItem = {
   status: AlertStatus
   role: 'victim' | 'responder'
   createdAt: string
-  neighborhood: string | null
-  respondersCount: number
+  victimName: string
+  note: string | null
 }

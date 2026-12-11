@@ -198,8 +198,8 @@ export async function getAlertDetail(
   const isOwner = row.userId === viewerId
 
   const mine = responseRows.find((r) => r.userId === viewerId)
-  // Un tiers ne peut consulter qu'une alerte active ; l'historique reste prive.
-  if (!isOwner && !mine && !isLive(row)) throw new HttpError(404, 'not_found')
+  // Une fois l'alerte terminée, les participants consultent l'historique limité.
+  if (!isOwner && !isLive(row)) throw new HttpError(404, 'not_found')
 
   const summary = toSummary(
     row,
@@ -400,35 +400,40 @@ async function logResponse(
 }
 
 export async function listHistory(userId: string): Promise<HistoryItem[]> {
+  const historyColumns = {
+    id: alert.id,
+    type: alert.type,
+    status: alert.status,
+    createdAt: alert.createdAt,
+    note: alert.note,
+    victimName: user.name,
+  }
   const [own, helped] = await Promise.all([
     db
-      .select(alertColumns)
+      .select(historyColumns)
       .from(alert)
       .innerJoin(user, eq(user.id, alert.userId))
-      .leftJoin(profile, eq(profile.userId, alert.userId))
       .where(eq(alert.userId, userId))
       .orderBy(desc(alert.createdAt))
       .limit(50),
     db
-      .select(alertColumns)
+      .select(historyColumns)
       .from(alertResponse)
       .innerJoin(alert, eq(alert.id, alertResponse.alertId))
       .innerJoin(user, eq(user.id, alert.userId))
-      .leftJoin(profile, eq(profile.userId, alert.userId))
       .where(eq(alertResponse.userId, userId))
       .orderBy(desc(alert.createdAt))
       .limit(50),
   ])
 
-  const counts = await countResponders([...own, ...helped].map((r) => r.id))
-  const toItem = (r: AlertRow, role: HistoryItem['role']): HistoryItem => ({
+  const toItem = (r: typeof own[number], role: HistoryItem['role']): HistoryItem => ({
     id: r.id,
     type: r.type,
     status: isLive(r) ? 'active' : 'resolved',
     role,
     createdAt: r.createdAt.toISOString(),
-    neighborhood: r.neighborhood,
-    respondersCount: counts.get(r.id) ?? 0,
+    victimName: firstName(r.victimName),
+    note: r.note,
   })
 
   return [

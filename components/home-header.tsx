@@ -49,8 +49,9 @@ export function HomeHeader({ location }: { location?: string }) {
     try {
       await signOut()
     } finally {
-      router.replace('/login')
-      router.refresh()
+      // Full reload wipes the in-memory SWR cache (profile, isAdmin...) so the
+      // next account on this device never sees the previous user's data.
+      window.location.replace('/login')
     }
   }
 

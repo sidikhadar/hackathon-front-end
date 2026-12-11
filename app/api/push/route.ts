@@ -2,9 +2,10 @@ import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { handle, requireUser } from '@/lib/server/session'
 import { deleteSubscription, getVapidKeys, saveSubscription } from '@/lib/server/push'
+import { isTrustedPushEndpoint } from '@/lib/push-endpoint'
 
 const subscriptionSchema = z.object({
-  endpoint: z.string().url().max(1000),
+  endpoint: z.string().url().max(1000).refine(isTrustedPushEndpoint),
   keys: z.object({
     p256dh: z.string().min(1).max(300),
     auth: z.string().min(1).max(100),

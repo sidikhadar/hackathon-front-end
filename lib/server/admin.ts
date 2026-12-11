@@ -1,5 +1,5 @@
 import 'server-only'
-import { desc, eq, inArray, sql } from 'drizzle-orm'
+import { desc, eq, exists, ilike, inArray, or, sql } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { alert, profile, responseLog, user } from '@/lib/db/schema'
 import { HttpError, requireUser } from '@/lib/server/session'
@@ -41,7 +41,22 @@ export type AdminAlert = {
   log: AdminResponder[]
 }
 
-export async function listAdminAlerts(): Promise<AdminAlert[]> {
+export async function listAdminAlerts(search = ''): Promise<AdminAlert[]> {
+  const term = search.trim().replace(/^#/, '')
+  const pattern = `%${term.replace(/[\\%_]/g, '\\$&')}%`
+  const matches = term
+    ? or(
+        ilike(sql<string>`${alert.id}::text`, pattern),
+        ilike(user.name, pattern),
+        ilike(profile.phone, pattern),
+        exists(
+          db.select({ id: responseLog.id }).from(responseLog).where(
+            sql`${responseLog.alertId} = ${alert.id} AND (${ilike(responseLog.name, pattern)} OR ${ilike(responseLog.phone, pattern)})`,
+          ),
+        ),
+      )
+    : undefined
+
   const alerts = await db
     .select({
       id: alert.id,
@@ -57,6 +72,7 @@ export async function listAdminAlerts(): Promise<AdminAlert[]> {
     .from(alert)
     .innerJoin(user, eq(user.id, alert.userId))
     .leftJoin(profile, eq(profile.userId, alert.userId))
+    .where(matches)
     .orderBy(desc(alert.createdAt))
     .limit(100)
 

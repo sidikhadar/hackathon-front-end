@@ -4,6 +4,7 @@ import { and, eq, inArray, isNotNull, ne } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { alert, appSecret, profile, pushSubscription, user } from '@/lib/db/schema'
 import { distanceMeters } from '@/lib/geo'
+import { isTrustedPushEndpoint } from '@/lib/push-endpoint'
 
 type VapidKeys = { publicKey: string; privateKey: string }
 
@@ -73,6 +74,7 @@ async function sendPush(
   let sent = 0
   await Promise.all(
     subs.map(async (s) => {
+      if (!isTrustedPushEndpoint(s.endpoint)) return
       try {
         await webpush.sendNotification(
           { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },

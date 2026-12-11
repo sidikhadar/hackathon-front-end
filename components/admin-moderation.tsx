@@ -138,7 +138,7 @@ function UserRow({ u, onChange }: { u: AdminUser; onChange: () => void }) {
   )
 }
 
-export function AdminModeration({ view }: { view: 'reports' | 'users' }) {
+export function AdminModeration({ view, search }: { view: 'reports' | 'users'; search: string }) {
   const { lang } = useLanguage()
   const ar = lang === 'ar'
   const { data, isLoading, mutate } = useSWR<Data>('/api/admin/users', fetcher, {
@@ -153,17 +153,24 @@ export function AdminModeration({ view }: { view: 'reports' | 'users' }) {
     )
   }
 
+  const query = search.trim().toLocaleLowerCase().replace(/^#/, '')
+  const matches = (...values: (string | number | null)[]) =>
+    values.some((value) => String(value ?? '').toLocaleLowerCase().includes(query))
+
   if (view === 'reports') {
-    if (data.reports.length === 0) {
+    const reports = data.reports.filter((r) =>
+      matches(r.alertId, r.reportedName, r.reportedPhone, r.reporterName),
+    )
+    if (reports.length === 0) {
       return (
         <p className="mt-6 text-center text-sm text-muted-foreground">
-          {ar ? 'لا توجد بلاغات.' : 'Aucun signalement.'}
+          {query ? (ar ? 'لا توجد نتائج.' : 'Aucun résultat pour cette recherche.') : (ar ? 'لا توجد بلاغات.' : 'Aucun signalement.')}
         </p>
       )
     }
     return (
       <ul className="mt-6 flex flex-col gap-3 pb-6">
-        {data.reports.map((r) => (
+        {reports.map((r) => (
           <li key={r.id} className="rounded-2xl border border-border bg-card p-4">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
@@ -198,9 +205,18 @@ export function AdminModeration({ view }: { view: 'reports' | 'users' }) {
     )
   }
 
+  const users = data.users.filter((u) => matches(u.name, u.phone))
+  if (users.length === 0) {
+    return (
+      <p className="mt-6 text-center text-sm text-muted-foreground">
+        {query ? (ar ? 'لا توجد نتائج.' : 'Aucun résultat pour cette recherche.') : (ar ? 'لا توجد حسابات.' : 'Aucun compte.')}
+      </p>
+    )
+  }
+
   return (
     <ul className="mt-6 flex flex-col gap-3 pb-6">
-      {data.users.map((u) => (
+      {users.map((u) => (
         <UserRow key={u.id} u={u} onChange={() => mutate()} />
       ))}
     </ul>

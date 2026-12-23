@@ -448,7 +448,6 @@ export default function RegisterPage() {
             size="lg"
             onClick={() => {
               window.location.replace('/home')
-              router.refresh()
             }}
             className="mt-10 h-14 w-full rounded-2xl bg-coral text-base font-semibold text-primary-foreground hover:bg-coral/90"
           >

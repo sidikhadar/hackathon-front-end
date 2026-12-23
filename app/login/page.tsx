@@ -58,7 +58,6 @@ export default function LoginPage() {
         return
       }
       window.location.replace('/home')
-      router.refresh()
     } catch {
       setError(t.errors.network)
       setLoading(false)
